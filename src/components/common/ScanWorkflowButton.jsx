@@ -78,7 +78,7 @@ const ScanWorkflowButton = ({
             await onReceive(active.item, quantity);
             setNotice('');
             // Same scan, same product — move straight to the print step, don't make them scan again.
-            setActive((current) => (current ? { ...current, stage: 'print' } : current));
+            setActive((current) => (current ? { ...current, stage: 'print', receivedNow: quantity } : current));
           }}
         />
       ) : null}
@@ -88,6 +88,7 @@ const ScanWorkflowButton = ({
           key={`${getScanLineItemId(active.item)}-${active.code}-print`}
           item={active.item}
           matchedBy={active.matchedBy}
+          receivedNow={active.receivedNow}
           apiBaseUrl={apiBaseUrl}
           buildHeaders={buildHeaders}
           parseResponse={parseResponse}

@@ -52,6 +52,7 @@ const GlobalScanButton = ({ apiBaseUrl = '', buildHeaders, parseResponse, onRece
   const [matches, setMatches] = useState(null);
   const [clientId, setClientId] = useState(null);
   const [shipmentId, setShipmentId] = useState(null);
+  const [receivedNow, setReceivedNow] = useState(null);
   const [stage, setStage] = useState('receive'); // 'receive' | 'print' — only used once resolved to one line
 
   const reset = () => {
@@ -155,6 +156,7 @@ const GlobalScanButton = ({ apiBaseUrl = '', buildHeaders, parseResponse, onRece
             await onReceive(resolved.shipmentId, resolved, quantity);
             setNotice('');
             // Same scan, same product — move straight to the print step, don't make them scan again.
+            setReceivedNow(quantity);
             setStage('print');
           }}
         />
@@ -165,6 +167,7 @@ const GlobalScanButton = ({ apiBaseUrl = '', buildHeaders, parseResponse, onRece
           key={`${resolved.lineItemId}-${scannedCode}-print`}
           item={resolved}
           matchedBy={resolved.matchedBy}
+          receivedNow={receivedNow}
           apiBaseUrl={apiBaseUrl}
           buildHeaders={buildHeaders}
           parseResponse={parseResponse}

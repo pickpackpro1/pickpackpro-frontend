@@ -151,11 +151,13 @@ const getLabelCount = (item = {}) => {
 };
 
 // Shared by scan-to-print and the global cross-client scanner.
-export const PrintDialog = ({ item, matchedBy, onScanNext, onClose, apiBaseUrl = '', buildHeaders, parseResponse }) => {
+export const PrintDialog = ({ item, matchedBy, receivedNow, onScanNext, onClose, apiBaseUrl = '', buildHeaders, parseResponse }) => {
+  // Labels and box units follow the number just counted in, not the line's total.
+  const startQty = Number(receivedNow) > 0 ? Number(receivedNow) : getLabelCount(item);
   // Also runs when the line has no file of its own: the labels may be in the shipment's all-products PDF.
   const canIsolate = Boolean(getScanLineItemId(item) && buildHeaders && parseResponse);
   const [labelUrl, setLabelUrl] = useState(getScanLineItemLabelUrl(item));
-  const [count, setCount] = useState(String(getLabelCount(item) || 1));
+  const [count, setCount] = useState(String(startQty || 1));
   const [preparing, setPreparing] = useState(canIsolate);
   const [printing, setPrinting] = useState(false);
   const [result, setResult] = useState('');
@@ -200,7 +202,7 @@ export const PrintDialog = ({ item, matchedBy, onScanNext, onClose, apiBaseUrl =
     let cancelled = false;
     (async () => {
       try {
-        const data = await prepareLabels();
+        const data = await prepareLabels(Number(receivedNow) > 0 ? Number(receivedNow) : undefined);
         if (!cancelled) applyPrepared(data);
       } catch (prepareError) {
         if (!cancelled && !getScanLineItemLabelUrl(item)) setError(prepareError?.message || 'Could not prepare the label.');
@@ -304,7 +306,7 @@ export const PrintDialog = ({ item, matchedBy, onScanNext, onClose, apiBaseUrl =
               lineItemId={getScanLineItemId(item)}
               sku={getScanLineItemSku(item)}
               name={getScanLineItemName(item)}
-              defaultUnits={getLabelCount(item)}
+              defaultUnits={startQty}
               apiBaseUrl={apiBaseUrl}
               buildHeaders={buildHeaders}
               parseResponse={parseResponse}
