@@ -151,7 +151,8 @@ const getLabelCount = (item = {}) => {
 
 // Shared by scan-to-print and the global cross-client scanner.
 export const PrintDialog = ({ item, matchedBy, onScanNext, onClose, apiBaseUrl = '', buildHeaders, parseResponse }) => {
-  const canIsolate = Boolean(getScanLineItemLabelUrl(item) && getScanLineItemId(item) && buildHeaders && parseResponse);
+  // Also runs when the line has no file of its own: the labels may be in the shipment's all-products PDF.
+  const canIsolate = Boolean(getScanLineItemId(item) && buildHeaders && parseResponse);
   const [labelUrl, setLabelUrl] = useState(getScanLineItemLabelUrl(item));
   const [count, setCount] = useState(String(getLabelCount(item) || 1));
   const [preparing, setPreparing] = useState(canIsolate);
@@ -197,7 +198,8 @@ export const PrintDialog = ({ item, matchedBy, onScanNext, onClose, apiBaseUrl =
       try {
         const data = await prepareLabels();
         if (!cancelled) applyPrepared(data);
-      } catch {
+      } catch (prepareError) {
+        if (!cancelled && !getScanLineItemLabelUrl(item)) setError(prepareError?.message || 'Could not prepare the label.');
         // Best effort — if it fails we still let them print whatever is attached.
       } finally {
         if (!cancelled) setPreparing(false);
@@ -288,7 +290,7 @@ export const PrintDialog = ({ item, matchedBy, onScanNext, onClose, apiBaseUrl =
             </span>
           </label>
 
-          {!labelUrl ? (
+          {!labelUrl && !preparing && !error ? (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
               No FNSKU label file is uploaded for this SKU yet. Upload it on the shipment, then scan again.
             </p>
