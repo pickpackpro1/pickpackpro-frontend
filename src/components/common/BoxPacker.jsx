@@ -30,12 +30,16 @@ const emptyForm = { boxNumber: '', length: '', width: '', height: '', weight: ''
 
 const BoxPacker = forwardRef(function BoxPacker({ shipmentId, lineItemId, sku, name, defaultUnits, apiBaseUrl, buildHeaders, parseResponse }, ref) {
   const [rows, setRows] = useState(() => readOpenBox(shipmentId));
-  const [units, setUnits] = useState(null);
+  // A rescan adds to what is already in the box instead of replacing it.
+  const [units, setUnits] = useState(() => {
+    const inBox = readOpenBox(shipmentId).find((row) => row.lineItemId === lineItemId)?.quantity || 0;
+    return String(inBox + (Number(defaultUnits) || 0));
+  });
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const thisUnits = units ?? String(defaultUnits || '');
+  const thisUnits = units;
   const others = rows.filter((row) => row.lineItemId !== lineItemId);
   const withCurrent = () => {
     const quantity = Number(thisUnits);

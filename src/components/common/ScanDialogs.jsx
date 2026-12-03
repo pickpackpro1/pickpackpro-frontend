@@ -153,12 +153,14 @@ const getLabelCount = (item = {}) => {
 // Shared by scan-to-print and the global cross-client scanner.
 export const PrintDialog = ({ item, matchedBy, receivedNow, onScanNext, onClose, apiBaseUrl = '', buildHeaders, parseResponse }) => {
   // Labels and box units follow the number just counted in, not the line's total.
-  const startQty = Number(receivedNow) > 0 ? Number(receivedNow) : getLabelCount(item);
+  // A counted 0 is a real answer (e.g. a rescan) — it must never fall back to the line's total.
+  const counted = receivedNow === null || receivedNow === undefined ? null : Number(receivedNow);
+  const startQty = counted ?? getLabelCount(item);
   // Also runs when the line has no file of its own: the labels may be in the shipment's all-products PDF.
   const canIsolate = Boolean(getScanLineItemId(item) && buildHeaders && parseResponse);
   const [labelUrl, setLabelUrl] = useState(getScanLineItemLabelUrl(item));
-  const [count, setCount] = useState(String(startQty || 1));
-  const [preparing, setPreparing] = useState(canIsolate);
+  const [count, setCount] = useState(String(startQty));
+  const [preparing, setPreparing] = useState(canIsolate && counted !== 0);
   const [printing, setPrinting] = useState(false);
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
@@ -198,11 +200,11 @@ export const PrintDialog = ({ item, matchedBy, receivedNow, onScanNext, onClose,
   };
 
   useEffect(() => {
-    if (!canIsolate) return undefined;
+    if (!canIsolate || counted === 0) return undefined;
     let cancelled = false;
     (async () => {
       try {
-        const data = await prepareLabels(Number(receivedNow) > 0 ? Number(receivedNow) : undefined);
+        const data = await prepareLabels(counted ?? undefined);
         if (!cancelled) applyPrepared(data);
       } catch (prepareError) {
         if (!cancelled && !getScanLineItemLabelUrl(item)) setError(prepareError?.message || 'Could not prepare the label.');
@@ -233,14 +235,15 @@ export const PrintDialog = ({ item, matchedBy, receivedNow, onScanNext, onClose,
       setBlockedUrl('');
       let printUrl = labelUrl;
       // They changed the number — rebuild the file so exactly that many labels print.
-      if (canIsolate && preparedFor !== null && copies !== preparedFor) {
+      if (canIsolate && copies !== preparedFor) {
         setPreparing(true);
         try {
           const data = await prepareLabels(copies);
           applyPrepared(data);
           if (data?.url) printUrl = data.url;
-        } catch {
-          // Keep the file we already have if rebuilding fails.
+        } catch (prepareError) {
+          // With no prepared file the attached one may hold every product's labels, so don't print it blind.
+          if (preparedFor === null && (counted === 0 || !printUrl)) throw prepareError;
         } finally {
           setPreparing(false);
         }
@@ -295,7 +298,11 @@ export const PrintDialog = ({ item, matchedBy, receivedNow, onScanNext, onClose,
               className="w-full rounded-lg border border-gray-200 px-3 py-3 text-2xl font-semibold focus:outline-none focus:ring-2 focus:ring-[#ff6900]"
             />
             <span className="mt-1 block text-[11px] text-gray-500">
-              {preparing ? 'Pulling this product’s labels out of the file…' : "Only this product's labels print. Change the number if you need more or fewer."}
+              {preparing
+                ? 'Pulling this product’s labels out of the file…'
+                : counted === 0 && !validCount
+                  ? 'You counted 0 new units. To reprint, type how many labels you need.'
+                  : "Only this product's labels print. Change the number if you need more or fewer."}
             </span>
           </label>
 
@@ -318,7 +325,7 @@ export const PrintDialog = ({ item, matchedBy, receivedNow, onScanNext, onClose,
             </a>
           ) : null}
 
-          {!labelUrl && !preparing && !error ? (
+          {!labelUrl && !preparing && !error && counted !== 0 ? (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
               No FNSKU label file is uploaded for this SKU yet. Upload it on the shipment, then scan again.
             </p>
@@ -329,7 +336,13 @@ export const PrintDialog = ({ item, matchedBy, receivedNow, onScanNext, onClose,
         </div>
 
         <div className="grid grid-cols-1 gap-2 border-t border-gray-100 px-6 py-4 sm:grid-cols-3">
-          <button type="button" onClick={onClose} className="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-gray-700">
+          <button
+            type="button"
+            onClick={() => {
+              packer.current?.keep();
+              onClose();
+            }}
+            className="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-gray-700">
             Close
           </button>
           <button
@@ -345,7 +358,7 @@ export const PrintDialog = ({ item, matchedBy, receivedNow, onScanNext, onClose,
           <button
             type="button"
             onClick={handlePrint}
-            disabled={!labelUrl || printing || preparing}
+            disabled={(!labelUrl && !canIsolate) || !validCount || printing || preparing}
             className="rounded-lg bg-[#ff6900] px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             {preparing ? 'Preparing…' : printing ? 'Opening…' : 'OK — print'}
