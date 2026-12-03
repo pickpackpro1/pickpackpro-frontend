@@ -151,7 +151,7 @@ const getLabelCount = (item = {}) => {
 };
 
 // Shared by scan-to-print and the global cross-client scanner.
-export const PrintDialog = ({ item, matchedBy, receivedNow, onScanNext, onClose, apiBaseUrl = '', buildHeaders, parseResponse }) => {
+export const PrintDialog = ({ item, matchedBy, receivedNow, prepped, prepError, onScanNext, onClose, apiBaseUrl = '', buildHeaders, parseResponse }) => {
   // Labels and box units follow the number just counted in, not the line's total.
   // A counted 0 is a real answer (e.g. a rescan) — it must never fall back to the line's total.
   const counted = receivedNow === null || receivedNow === undefined ? null : Number(receivedNow);
@@ -314,6 +314,7 @@ export const PrintDialog = ({ item, matchedBy, receivedNow, onScanNext, onClose,
               sku={getScanLineItemSku(item)}
               name={getScanLineItemName(item)}
               defaultUnits={startQty}
+              prepped={prepError ? undefined : prepped}
               apiBaseUrl={apiBaseUrl}
               buildHeaders={buildHeaders}
               parseResponse={parseResponse}
@@ -330,6 +331,7 @@ export const PrintDialog = ({ item, matchedBy, receivedNow, onScanNext, onClose,
               No FNSKU label file is uploaded for this SKU yet. Upload it on the shipment, then scan again.
             </p>
           ) : null}
+          {prepError ? <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{prepError}</p> : null}
           {note ? <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">{note}</p> : null}
           {result ? <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{result}</p> : null}
           {error ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">{error}</p> : null}

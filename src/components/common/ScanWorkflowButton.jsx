@@ -2,6 +2,8 @@ import { useState } from 'react';
 import BarcodeScanner from './BarcodeScanner';
 import ScanMatchChooser from './ScanMatchChooser';
 import { ReceiveDialog, PrintDialog } from './ScanDialogs';
+import PrepDialog from './PrepDialog';
+import { savePrep } from '../../utils/linePrep';
 import { findLineItemsByScan, getScanLineItemFnsku, getScanLineItemId } from '../../utils/barcodeMatch';
 import { getReceivingLineRemainingQty, formatReceivingQuantity } from '../../utils/receiving';
 
@@ -31,7 +33,7 @@ const ScanWorkflowButton = ({
       return;
     }
     if (matches.length === 1) {
-      setActive({ ...matches[0], code, stage: 'receive' });
+      setActive({ ...matches[0], code, stage: 'prep' });
       return;
     }
     setChoice({ code, matches });
@@ -62,9 +64,22 @@ const ScanWorkflowButton = ({
           }
           onCancel={() => setChoice(null)}
           onPick={(item) => {
-            setActive({ item, matchedBy: 'your choice', code: choice.code, stage: 'receive' });
+            setActive({ item, matchedBy: 'your choice', code: choice.code, stage: 'prep' });
             setChoice(null);
           }}
+        />
+      ) : null}
+
+      {active?.stage === 'prep' ? (
+        <PrepDialog
+          key={`${getScanLineItemId(active.item)}-${active.code}-prep`}
+          item={active.item}
+          matchedBy={active.matchedBy}
+          apiBaseUrl={apiBaseUrl}
+          buildHeaders={buildHeaders}
+          parseResponse={parseResponse}
+          onCancel={() => setActive(null)}
+          onNext={(prep) => setActive((current) => (current ? { ...current, stage: 'receive', prep } : current))}
         />
       ) : null}
 
@@ -77,8 +92,17 @@ const ScanWorkflowButton = ({
           onConfirm={async (quantity) => {
             await onReceive(active.item, quantity);
             setNotice('');
+            // The count is saved by now, so a prep failure must not send them back to count again.
+            let prepError = '';
+            if (active.prep) {
+              try {
+                await savePrep({ item: active.item, choice: active.prep, apiBaseUrl, buildHeaders, parseResponse });
+              } catch (requestError) {
+                prepError = `Count saved, but prep/services were not: ${requestError?.message || 'try scanning again'}`;
+              }
+            }
             // Same scan, same product — move straight to the print step, don't make them scan again.
-            setActive((current) => (current ? { ...current, stage: 'print', receivedNow: quantity } : current));
+            setActive((current) => (current ? { ...current, stage: 'print', receivedNow: quantity, prepError } : current));
           }}
         />
       ) : null}
@@ -89,6 +113,8 @@ const ScanWorkflowButton = ({
           item={active.item}
           matchedBy={active.matchedBy}
           receivedNow={active.receivedNow}
+          prepped={active.prep?.prepped}
+          prepError={active.prepError}
           apiBaseUrl={apiBaseUrl}
           buildHeaders={buildHeaders}
           parseResponse={parseResponse}

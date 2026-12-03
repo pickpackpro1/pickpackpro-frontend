@@ -28,7 +28,7 @@ const inputClass = 'w-full rounded-lg border border-gray-200 px-3 py-2.5 text-ba
 const labelClass = 'mb-1 block text-[11px] font-semibold uppercase tracking-wide text-gray-500';
 const emptyForm = { boxNumber: '', length: '', width: '', height: '', weight: '', pallet: '', reason: '' };
 
-const BoxPacker = forwardRef(function BoxPacker({ shipmentId, lineItemId, sku, name, defaultUnits, apiBaseUrl, buildHeaders, parseResponse }, ref) {
+const BoxPacker = forwardRef(function BoxPacker({ shipmentId, lineItemId, sku, name, defaultUnits, prepped, apiBaseUrl, buildHeaders, parseResponse }, ref) {
   const [rows, setRows] = useState(() => readOpenBox(shipmentId));
   // A rescan adds to what is already in the box instead of replacing it.
   const [units, setUnits] = useState(() => {
@@ -43,7 +43,7 @@ const BoxPacker = forwardRef(function BoxPacker({ shipmentId, lineItemId, sku, n
   const others = rows.filter((row) => row.lineItemId !== lineItemId);
   const withCurrent = () => {
     const quantity = Number(thisUnits);
-    return Number.isInteger(quantity) && quantity > 0 ? [...others, { lineItemId, sku, name, quantity }] : others;
+    return Number.isInteger(quantity) && quantity > 0 ? [...others, { lineItemId, sku, name, quantity, prepped }] : others;
   };
   const save = (next) => {
     setRows(next);
@@ -128,6 +128,7 @@ const BoxPacker = forwardRef(function BoxPacker({ shipmentId, lineItemId, sku, n
               {rows.map((row) => (
                 <li key={row.lineItemId} className="flex items-center gap-2 px-3 py-2">
                   <span className="min-w-0 flex-1 truncate">{row.name || row.sku}</span>
+                  {row.prepped === false ? <span className="rounded bg-red-50 px-1.5 text-[10px] font-semibold uppercase text-red-700">Not prepped</span> : null}
                   <span className="font-semibold">× {row.quantity}</span>
                   <button
                     type="button"

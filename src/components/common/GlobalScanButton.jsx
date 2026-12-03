@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import BarcodeScanner from './BarcodeScanner';
 import { ReceiveDialog, PrintDialog } from './ScanDialogs';
+import PrepDialog from './PrepDialog';
+import { savePrep } from '../../utils/linePrep';
 
 const groupBy = (list, keyFn) => {
   const map = new Map();
@@ -53,13 +55,17 @@ const GlobalScanButton = ({ apiBaseUrl = '', buildHeaders, parseResponse, onRece
   const [clientId, setClientId] = useState(null);
   const [shipmentId, setShipmentId] = useState(null);
   const [receivedNow, setReceivedNow] = useState(null);
-  const [stage, setStage] = useState('receive'); // 'receive' | 'print' — only used once resolved to one line
+  const [prep, setPrep] = useState(null);
+  const [prepError, setPrepError] = useState('');
+  const [stage, setStage] = useState('prep'); // 'prep' | 'receive' | 'print' — only used once resolved to one line
 
   const reset = () => {
     setMatches(null);
     setClientId(null);
     setShipmentId(null);
-    setStage('receive');
+    setStage('prep');
+    setPrep(null);
+    setPrepError('');
   };
 
   const handleDetected = async (code) => {
@@ -146,6 +152,22 @@ const GlobalScanButton = ({ apiBaseUrl = '', buildHeaders, parseResponse, onRece
         />
       ) : null}
 
+      {resolved && stage === 'prep' ? (
+        <PrepDialog
+          key={`${resolved.lineItemId}-${scannedCode}-prep`}
+          item={resolved}
+          matchedBy={resolved.matchedBy}
+          apiBaseUrl={apiBaseUrl}
+          buildHeaders={buildHeaders}
+          parseResponse={parseResponse}
+          onCancel={reset}
+          onNext={(choice) => {
+            setPrep(choice);
+            setStage('receive');
+          }}
+        />
+      ) : null}
+
       {resolved && stage === 'receive' ? (
         <ReceiveDialog
           key={`${resolved.lineItemId}-${scannedCode}-receive`}
@@ -155,6 +177,14 @@ const GlobalScanButton = ({ apiBaseUrl = '', buildHeaders, parseResponse, onRece
           onConfirm={async (quantity) => {
             await onReceive(resolved.shipmentId, resolved, quantity);
             setNotice('');
+            // The count is saved by now, so a prep failure must not send them back to count again.
+            if (prep) {
+              try {
+                await savePrep({ item: resolved, choice: prep, apiBaseUrl, buildHeaders, parseResponse });
+              } catch (requestError) {
+                setPrepError(`Count saved, but prep/services were not: ${requestError?.message || 'try scanning again'}`);
+              }
+            }
             // Same scan, same product — move straight to the print step, don't make them scan again.
             setReceivedNow(quantity);
             setStage('print');
@@ -168,6 +198,8 @@ const GlobalScanButton = ({ apiBaseUrl = '', buildHeaders, parseResponse, onRece
           item={resolved}
           matchedBy={resolved.matchedBy}
           receivedNow={receivedNow}
+          prepped={prep?.prepped}
+          prepError={prepError}
           apiBaseUrl={apiBaseUrl}
           buildHeaders={buildHeaders}
           parseResponse={parseResponse}

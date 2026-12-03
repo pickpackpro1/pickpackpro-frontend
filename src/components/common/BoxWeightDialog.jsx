@@ -11,13 +11,24 @@ export const BoxWeightBadges = ({ box }) => {
   const overridden = Boolean(box?.weightOverride ?? box?.weight_override);
   const overrideReason = box?.weightOverrideReason ?? box?.weight_override_reason ?? '';
   const pallet = box?.palletNumber ?? box?.pallet_number ?? '';
-  if (!heavy && !overridden && !pallet) return null;
+  const contents = Array.isArray(box?.contents) ? box.contents : [];
+  const unprepped = contents.filter((entry) => entry?.prepped === false).length;
+  const prepped = contents.length > 0 && contents.every((entry) => entry?.prepped === true);
+  const services = [...new Set(contents.flatMap((entry) => entry?.services || []))];
+  if (!heavy && !overridden && !pallet && !unprepped && !prepped && !services.length) return null;
 
   return (
     <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
       {pallet ? (
         <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700">Pallet {pallet}</span>
       ) : null}
+      {prepped ? <span className="rounded bg-green-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-green-700">Prepped</span> : null}
+      {unprepped ? (
+        <span className="rounded bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-red-700">{unprepped} not prepped</span>
+      ) : null}
+      {services.map((service) => (
+        <span key={service} className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold text-gray-700">{service}</span>
+      ))}
       {heavy ? (
         <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
           Heavy package
