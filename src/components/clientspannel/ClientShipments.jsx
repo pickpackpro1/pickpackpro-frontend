@@ -22,6 +22,7 @@ import {
   findSkuOptionBySku,
   normalizeSkuProductOptions,
 } from '../../utils/productSkuOptions';
+import { resolveBarcode } from '../../utils/barcodeFromSku';
 import {
   getProductDefaultFnskuLabelFileName,
   getProductDefaultFnskuLabelFileUrl,
@@ -4551,6 +4552,7 @@ const mapCsvRowsToProductItems = (rows) => {
       sku: getCsvValue(row, ['sku', 'sellerSku', 'seller_sku']),
       expectedQty: getCsvValue(row, ['expectedQty', 'expected_qty', 'qtyExpected', 'qty_expected', 'quantity', 'qty']),
       fnskuLabel: getCsvValue(row, ['fnskuLabel', 'fnsku_label', 'fnsku', 'fbaFnsku']),
+      barcode: getCsvValue(row, ['barcode', 'ean', 'upc', 'gtin', 'isbn']),
       bundleSize: getCsvValue(row, ['bundleSize', 'bundle_size', 'bundle']),
       needsBundling: toBooleanValue(getCsvValue(row, ['needsBundling', 'needs_bundling', 'bundling'])),
       serviceType: '',
@@ -5366,7 +5368,7 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
           sku: product?.sku || item.sku,
           productName: product?.productName || item.productName,
           fnskuLabel: product?.fnskuLabel || '',
-          barcode: product?.barcode || '',
+          barcode: resolveBarcode('', product, product?.sku || item.sku),
           needsBundling,
           bundleSize: needsBundling ? String(product?.bundleSize || product?.bundle_size || '') : '',
           ...getProductDefaultFnskuLabelSelectionState(product, item),
@@ -5505,7 +5507,9 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
         throw new Error('CSV file is empty or has invalid format. Please ensure it has the correct headers and data.');
       }
 
-      setProductItems(uniqueItems);
+      setProductItems(
+        uniqueItems.map((item) => ({ ...item, barcode: resolveBarcode(item.barcode, findSkuOptionBySku(skuOptions, item.sku), item.sku) }))
+      );
       setMessage(
         `${uniqueItems.length} product line item(s) imported from CSV.${
           duplicateCount ? ` ${duplicateCount} duplicate row(s) skipped.` : ''

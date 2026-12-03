@@ -49,6 +49,7 @@ import {
   findSkuOptionBySku,
   normalizeSkuProductOptions,
 } from '../../utils/productSkuOptions';
+import { resolveBarcode } from '../../utils/barcodeFromSku';
 import {
   getProductDefaultFnskuLabelFileName,
   getProductDefaultFnskuLabelFileUrl,
@@ -4414,7 +4415,7 @@ const Shipments = () => {
           sku: product?.sku || item.sku,
           productName: product?.productName || item.productName,
           fnskuLabel: product?.fnskuLabel || '',
-          barcode: product?.barcode || '',
+          barcode: resolveBarcode('', product, product?.sku || item.sku),
           needsBundling,
           bundleSize: needsBundling ? String(product?.bundleSize || product?.bundle_size || '') : '',
           ...getProductDefaultFnskuLabelSelectionState(product, item),
