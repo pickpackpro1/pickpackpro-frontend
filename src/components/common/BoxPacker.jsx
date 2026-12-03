@@ -121,8 +121,8 @@ const BoxPacker = forwardRef(function BoxPacker({ shipmentId, lineItemId, sku, n
       </button>
 
       {form ? (
-        <div className="fixed inset-0 z-[180] flex items-center justify-center bg-black/50 p-3">
-          <div className="max-h-[92vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5">
+        <div className="fixed inset-x-0 top-0 z-[180] flex h-[100dvh] items-center justify-center bg-black/50 p-3">
+          <div className="max-h-full w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5">
             <h3 className="text-lg font-semibold text-[#132347]">Box complete</h3>
             <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200 text-sm">
               {rows.map((row) => (

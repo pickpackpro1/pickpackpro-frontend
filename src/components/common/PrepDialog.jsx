@@ -38,8 +38,9 @@ const PrepDialog = ({ item, matchedBy, onNext, onCancel, apiBaseUrl = '', buildH
   const toggle = (code) => setExtras((current) => (current.includes(code) ? current.filter((other) => other !== code) : [...current, code]));
 
   return (
-    <div className="fixed inset-0 z-[160] flex items-center justify-center bg-black/45 px-4">
-      <div className="max-h-[94vh] w-full max-w-md overflow-y-auto rounded-xl bg-white shadow-2xl">
+    <div className="fixed inset-x-0 top-0 z-[160] flex h-[100dvh] items-center justify-center bg-black/45 p-3">
+      <div className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="border-b border-gray-100 px-6 py-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-[#ff6900]">Scanned · matched by {matchedBy}</p>
           <h2 className="mt-1 text-lg font-semibold text-[#132347]">{getScanLineItemName(item)}</h2>
@@ -86,8 +87,9 @@ const PrepDialog = ({ item, matchedBy, onNext, onCancel, apiBaseUrl = '', buildH
           ) : null}
           {error ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{error}</p> : null}
         </div>
+        </div>
 
-        <div className="grid grid-cols-2 gap-2 border-t border-gray-100 px-6 py-4">
+        <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-gray-100 px-4 py-3">
           <button type="button" onClick={onCancel} className="rounded-lg border border-gray-300 px-4 py-3 text-sm font-semibold text-gray-700">
             Cancel
           </button>

@@ -45,8 +45,9 @@ export const ReceiveDialog = ({ item, matchedBy, onConfirm, onCancel }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-[160] flex items-center justify-center bg-black/45 px-4">
-      <div className="w-full max-w-md rounded-xl bg-white shadow-2xl">
+    <div className="fixed inset-x-0 top-0 z-[160] flex h-[100dvh] items-center justify-center bg-black/45 p-3">
+      <div className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="border-b border-gray-100 px-6 py-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-[#ff6900]">Scanned · matched by {matchedBy}</p>
           <h2 className="mt-1 text-lg font-semibold text-[#132347]">{getScanLineItemName(item)}</h2>
@@ -108,8 +109,9 @@ export const ReceiveDialog = ({ item, matchedBy, onConfirm, onCancel }) => {
           ) : null}
           {error ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
         </div>
+        </div>
 
-        <div className="grid grid-cols-1 gap-2 border-t border-gray-100 px-6 py-4 sm:grid-cols-3">
+        <div className="grid shrink-0 grid-cols-3 gap-2 border-t border-gray-100 px-4 py-3">
           <button
             type="button"
             onClick={onCancel}
@@ -265,8 +267,9 @@ export const PrintDialog = ({ item, matchedBy, receivedNow, prepped, prepError, 
   };
 
   return (
-    <div className="fixed inset-0 z-[160] flex items-center justify-center bg-black/45 px-4">
-      <div className="max-h-[94vh] w-full max-w-md overflow-y-auto rounded-xl bg-white shadow-2xl">
+    <div className="fixed inset-x-0 top-0 z-[160] flex h-[100dvh] items-center justify-center bg-black/45 p-3">
+      <div className="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="border-b border-gray-100 px-6 py-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-[#ff6900]">Scanned · matched by {matchedBy}</p>
           <h2 className="mt-1 text-lg font-semibold text-[#132347]">{getScanLineItemName(item)}</h2>
@@ -336,8 +339,17 @@ export const PrintDialog = ({ item, matchedBy, receivedNow, prepped, prepError, 
           {result ? <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{result}</p> : null}
           {error ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">{error}</p> : null}
         </div>
+        </div>
 
-        <div className="grid grid-cols-1 gap-2 border-t border-gray-100 px-6 py-4 sm:grid-cols-3">
+        <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-gray-100 px-4 py-3">
+          <button
+            type="button"
+            onClick={handlePrint}
+            disabled={(!labelUrl && !canIsolate) || !validCount || printing || preparing}
+            className="col-span-2 rounded-lg bg-[#ff6900] px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {preparing ? 'Preparing…' : printing ? 'Opening…' : 'OK — print'}
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -356,14 +368,6 @@ export const PrintDialog = ({ item, matchedBy, receivedNow, prepped, prepError, 
             className="rounded-lg border border-[#ff6900] px-4 py-3 text-sm font-semibold text-[#ff6900]"
           >
             Scan next
-          </button>
-          <button
-            type="button"
-            onClick={handlePrint}
-            disabled={(!labelUrl && !canIsolate) || !validCount || printing || preparing}
-            className="rounded-lg bg-[#ff6900] px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {preparing ? 'Preparing…' : printing ? 'Opening…' : 'OK — print'}
           </button>
         </div>
       </div>
