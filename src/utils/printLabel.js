@@ -3,14 +3,26 @@ const isTouchDevice = () =>
   (window.matchMedia?.('(pointer: coarse)')?.matches || navigator.maxTouchPoints > 1);
 
 const openInNewTab = (url) => {
-  const opened = window.open(url, '_blank', 'noopener');
-  return opened ? 'opened' : 'blocked';
+  // Not 'noopener' in the features: that makes window.open return null even when it worked.
+  const opened = window.open(url, '_blank');
+  if (!opened) return 'blocked';
+  opened.opener = null;
+  return 'opened';
 };
 
 // Opens the browser print window for a label PDF. Phones can't print a PDF from a hidden frame,
 // so there the PDF opens in a new tab and staff print it with the browser's Share / Print.
-export const printLabelUrl = async (url) => {
+// Phones only allow a new tab opened directly by the tap, so open it before any waiting
+// and point it at the label afterwards.
+export const openPrintTab = () => (isTouchDevice() ? window.open('', '_blank') : null);
+
+export const printLabelUrl = async (url, tab = null) => {
   if (!url) throw new Error('No label file to print.');
+  if (tab && !tab.closed) {
+    tab.opener = null;
+    tab.location.href = url;
+    return 'opened';
+  }
   if (isTouchDevice()) return openInNewTab(url);
 
   let blobUrl = '';

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import BoxPacker from './BoxPacker';
 import {
   getScanLineItemBarcode,
   getScanLineItemFnsku,
@@ -13,7 +14,7 @@ import {
   getReceivingLineReceivedQty,
   getReceivingLineRemainingQty,
 } from '../../utils/receiving';
-import { printLabelUrl } from '../../utils/printLabel';
+import { openPrintTab, printLabelUrl } from '../../utils/printLabel';
 
 // Shared by scan-to-receive and the global cross-client scanner.
 export const ReceiveDialog = ({ item, matchedBy, onConfirm, onCancel }) => {
@@ -160,6 +161,9 @@ export const PrintDialog = ({ item, matchedBy, onScanNext, onClose, apiBaseUrl =
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
+  const [blockedUrl, setBlockedUrl] = useState('');
+  const packer = useRef(null);
+  const shipmentId = item?.shipmentId || item?.shipment_id || '';
   // How many labels the file we have ready actually holds.
   const [preparedFor, setPreparedFor] = useState(null);
 
@@ -220,9 +224,11 @@ export const PrintDialog = ({ item, matchedBy, onScanNext, onClose, apiBaseUrl =
       setError('Enter how many labels to print (1 or more).');
       return;
     }
+    const tab = openPrintTab();
     try {
       setPrinting(true);
       setError('');
+      setBlockedUrl('');
       let printUrl = labelUrl;
       // They changed the number — rebuild the file so exactly that many labels print.
       if (canIsolate && preparedFor !== null && copies !== preparedFor) {
@@ -237,15 +243,16 @@ export const PrintDialog = ({ item, matchedBy, onScanNext, onClose, apiBaseUrl =
           setPreparing(false);
         }
       }
-      const outcome = await printLabelUrl(printUrl);
+      const outcome = await printLabelUrl(printUrl, tab);
       if (outcome === 'blocked') {
-        setError('Your browser blocked the label window. Allow pop-ups for this site and try again.');
+        setBlockedUrl(printUrl);
       } else if (outcome === 'opened') {
         setResult(`Label opened in a new tab — print ${copies} ${copies === 1 ? 'copy' : 'copies'} from there.`);
       } else {
         setResult(`Print window opened — ${copies} ${copies === 1 ? 'label' : 'labels'} ready to print.`);
       }
     } catch (printError) {
+      tab?.close();
       setError(printError?.message || 'Could not open the label.');
     } finally {
       setPrinting(false);
@@ -254,7 +261,7 @@ export const PrintDialog = ({ item, matchedBy, onScanNext, onClose, apiBaseUrl =
 
   return (
     <div className="fixed inset-0 z-[160] flex items-center justify-center bg-black/45 px-4">
-      <div className="w-full max-w-md rounded-xl bg-white shadow-2xl">
+      <div className="max-h-[94vh] w-full max-w-md overflow-y-auto rounded-xl bg-white shadow-2xl">
         <div className="border-b border-gray-100 px-6 py-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-[#ff6900]">Scanned · matched by {matchedBy}</p>
           <h2 className="mt-1 text-lg font-semibold text-[#132347]">{getScanLineItemName(item)}</h2>
@@ -290,6 +297,25 @@ export const PrintDialog = ({ item, matchedBy, onScanNext, onClose, apiBaseUrl =
             </span>
           </label>
 
+          {shipmentId && buildHeaders && parseResponse ? (
+            <BoxPacker
+              ref={packer}
+              shipmentId={shipmentId}
+              lineItemId={getScanLineItemId(item)}
+              sku={getScanLineItemSku(item)}
+              name={getScanLineItemName(item)}
+              defaultUnits={getLabelCount(item)}
+              apiBaseUrl={apiBaseUrl}
+              buildHeaders={buildHeaders}
+              parseResponse={parseResponse}
+            />
+          ) : null}
+          {blockedUrl ? (
+            <a href={blockedUrl} target="_blank" rel="noopener noreferrer" className="block rounded-lg bg-[#132347] px-4 py-3 text-center text-sm font-semibold text-white">
+              Tap here to open the labels
+            </a>
+          ) : null}
+
           {!labelUrl && !preparing && !error ? (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
               No FNSKU label file is uploaded for this SKU yet. Upload it on the shipment, then scan again.
@@ -306,7 +332,10 @@ export const PrintDialog = ({ item, matchedBy, onScanNext, onClose, apiBaseUrl =
           </button>
           <button
             type="button"
-            onClick={onScanNext}
+            onClick={() => {
+              packer.current?.keep();
+              onScanNext();
+            }}
             className="rounded-lg border border-[#ff6900] px-4 py-3 text-sm font-semibold text-[#ff6900]"
           >
             Scan next

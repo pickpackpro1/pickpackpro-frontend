@@ -10,10 +10,14 @@ export const BoxWeightBadges = ({ box }) => {
   const heavy = Boolean(box?.heavyPackage ?? box?.heavy_package_flag) || weightKg > HEAVY_PACKAGE_THRESHOLD_KG;
   const overridden = Boolean(box?.weightOverride ?? box?.weight_override);
   const overrideReason = box?.weightOverrideReason ?? box?.weight_override_reason ?? '';
-  if (!heavy && !overridden) return null;
+  const pallet = box?.palletNumber ?? box?.pallet_number ?? '';
+  if (!heavy && !overridden && !pallet) return null;
 
   return (
     <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
+      {pallet ? (
+        <span className="rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700">Pallet {pallet}</span>
+      ) : null}
       {heavy ? (
         <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
           Heavy package
