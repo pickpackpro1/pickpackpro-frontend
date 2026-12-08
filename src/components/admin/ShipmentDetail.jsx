@@ -5,6 +5,7 @@ import LoadingState from '../common/LoadingState';
 import FullPageLoader from '../common/FullPageLoader';
 import DiscrepancyResolutionModal from '../common/DiscrepancyResolutionModal';
 import ConfirmationModal from '../common/ConfirmationModal';
+import DownloadExcelButton from '../common/DownloadExcelButton';
 import { BoxWeightBadges } from '../common/BoxWeightDialog';
 import GlobalScanButton from '../common/GlobalScanButton';
 import { BoxAdminTools, LineItemAdminTools } from './AdminCorrections';
@@ -7144,6 +7145,7 @@ const ShipmentDetail = () => {
                 <div className="rounded-none border-0 bg-transparent p-0">
                   <div className="mb-4 flex items-center justify-between">
                     <h3 className="text-[12px] font-semibold uppercase tracking-[0.18em] text-[#6d7b95]">Parent Shipment Boxes & Pallets</h3>
+                    <DownloadExcelButton shipmentId={getShipmentRecordId(shipment) || id} reference={shipment?.reference} apiBaseUrl={API_BASE_URL} buildHeaders={buildHeaders} />
                   </div>
 
                   <div className="space-y-4">

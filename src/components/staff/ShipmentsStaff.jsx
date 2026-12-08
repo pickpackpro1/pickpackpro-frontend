@@ -23,6 +23,7 @@ import LoadingState from "../common/LoadingState";
 import FullPageLoader from "../common/FullPageLoader";
 import DiscrepancyResolutionModal from "../common/DiscrepancyResolutionModal";
 import ConfirmationModal from "../common/ConfirmationModal";
+import DownloadExcelButton from "../common/DownloadExcelButton";
 import { BoxWeightBadges } from "../common/BoxWeightDialog";
 import SplitLabelPdfButton from "../common/SplitLabelPdfButton";
 import { getBoxWeightErrorCode } from "../../utils/boxWeight";
@@ -7205,7 +7206,10 @@ const ShipmentsStaff = () => {
 
               <div className="space-y-6">
                 <section>
-                  <h3 className="mb-4 text-[12px] font-semibold uppercase tracking-[0.18em] text-[#6d7b95]">Outbound Boxes</h3>
+                  <div className="mb-4 flex items-center justify-between">
+                    <h3 className="text-[12px] font-semibold uppercase tracking-[0.18em] text-[#6d7b95]">Outbound Boxes</h3>
+                    <DownloadExcelButton shipmentId={getShipmentRecordId(selectedShipment)} reference={selectedShipment?.reference} apiBaseUrl={API_BASE_URL} buildHeaders={buildHeaders} />
+                  </div>
                   <div className="space-y-4">
                     {parentShipmentBoxes.length ? (
                       parentShipmentBoxes.map((box, index) => {
