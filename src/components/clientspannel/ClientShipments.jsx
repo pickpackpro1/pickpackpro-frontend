@@ -33,6 +33,7 @@ import {
   readRecentShipmentRows,
   rememberRecentShipmentRows,
 } from '../../utils/recentShipments';
+import DownloadExcelButton from '../common/DownloadExcelButton';
 import { fetchAwaitingFbaLabels } from '../../utils/awaitingFbaLabels';
 import {
   buildDraftShipmentItems,
@@ -8448,9 +8449,12 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
                         {shipment.status}
                       </span>
                     </div>
-                    <span className="text-xs text-[#6b7280]">
-                      {missingCount} label{missingCount !== 1 ? 's' : ''} missing
-                    </span>
+                    <div className="flex items-center gap-3">
+                      <DownloadExcelButton shipmentId={shipmentId} reference={shipment.reference} apiBaseUrl={API_BASE_URL} buildHeaders={buildHeaders} />
+                      <span className="text-xs text-[#6b7280]">
+                        {missingCount} label{missingCount !== 1 ? 's' : ''} missing
+                      </span>
+                    </div>
                   </div>
 
                   <div className="divide-y divide-[#f1f5f9]">
