@@ -43,6 +43,8 @@ import {
   normalizeShipment as normalizeMappedShipment,
   normalizeShipmentList as normalizeMappedShipmentList,
 } from "../../utils/shipmentMapper";
+import { cacheByRow } from "../../utils/renderCache";
+import { warmShipmentProps } from "../../utils/pageWarmup";
 import { fetchShipmentSummaryPage } from "../../utils/shipmentSummary";
 import { getShipmentNoteAttachments } from "../../utils/shipmentNoteAttachments";
 import {
@@ -6555,6 +6557,7 @@ const ShipmentsStaff = () => {
                             <button
                               type="button"
                               onClick={() => openShipmentView(shipment)}
+                              {...warmShipmentProps(shipment.id, "quick-view")}
                               aria-label={`View shipment ${shipment.reference}`}
                               title="View shipment"
                               className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:text-[#3153a4]"
@@ -6566,6 +6569,7 @@ const ShipmentsStaff = () => {
                             <button
                               type="button"
                               onClick={() => openShipmentDetail(shipment.id)}
+                              {...warmShipmentProps(shipment.id)}
                               className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-semibold text-[#132347] hover:bg-gray-50"
                             >
                               <FileText className="h-4 w-4" />
@@ -7905,10 +7909,14 @@ const ShipmentsStaff = () => {
                     : [];
                 };
 
+                const getItemMatchDetails = cacheByRow((item) => ({
+                  itemIds: getItemLabelMatchIds(item),
+                  itemSku: String(getItemSku(item) || "").trim().toLowerCase(),
+                }));
+                const getBoxContentRowsForMatch = cacheByRow((box, boxIndex) => getBoxContentRowsForView(box, boxIndex));
                 const isBoxLinkedToViewItem = (box = {}, item = {}, boxIndex = -1) => {
-                  const itemIds = getItemLabelMatchIds(item);
-                  const itemSku = String(getItemSku(item) || "").trim().toLowerCase();
-                  const rows = getBoxContentRowsForView(box, boxIndex);
+                  const { itemIds, itemSku } = getItemMatchDetails(item);
+                  const rows = getBoxContentRowsForMatch(box, boxIndex);
 
                   return rows.some((row) => {
                     const rowLineItemId = String(row?.shipmentItemId || row?.shipment_item_id || row?.lineItemId || row?.line_item_id || "").trim();
@@ -7919,7 +7927,7 @@ const ShipmentsStaff = () => {
 
                 const viewPackageRows = getVisiblePackageRowsWithPalletChildren(viewShipmentBoxes);
 
-                const getOutboundPackagesForViewItem = (item) =>
+                const getOutboundPackagesForViewItem = cacheByRow((item) =>
                   getLineItemOutboundPackageGroups({
                     item,
                     boxes: viewPackageRows,
@@ -7928,7 +7936,7 @@ const ShipmentsStaff = () => {
                     getPalletChildBoxes,
                     isPalletBox,
                     getBoxKey: (box, boxIndex) => String(getBoxRecordId(box) || getBoxId(box) || getBoxPalletLabel(box, boxIndex) || boxIndex),
-                  });
+                  }));
                 const getBoxesForViewItem = (item) => getOutboundPackagesForViewItem(item).boxes;
                 const getPalletsForViewItem = (item) => getOutboundPackagesForViewItem(item).pallets;
 

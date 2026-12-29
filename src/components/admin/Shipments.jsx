@@ -45,6 +45,8 @@ import {
   normalizeShipment as normalizeMappedShipment,
   normalizeShipmentList as normalizeMappedShipmentList,
 } from '../../utils/shipmentMapper';
+import { cacheByRow } from '../../utils/renderCache';
+import { warmShipmentProps } from '../../utils/pageWarmup';
 import { fetchShipmentSummaryPage } from '../../utils/shipmentSummary';
 import {
   findSkuOptionBySku,
@@ -2128,13 +2130,20 @@ const getBoxContentsSummary = (box = {}, lineItem = null) => {
   return sku || '';
 };
 
-const isBoxForLineItem = (box = {}, item = {}, lineItems = []) => {
+const getBoxMatchDetails = (box = {}) => ({
+  boxLineItemId: String(getBoxLineItemId(box) || '').trim(),
+  boxSku: getBoxPrimarySku(box),
+  boxSkuValues: getBoxDisplaySkuValues(box),
+  boxItems: getBoxItems(box).map((boxItem) => ({
+    boxItemId: String(getBoxItemLineItemId(boxItem) || '').trim(),
+    boxItemSku: normalizeFileMatchValue(getBoxItemSku(boxItem)),
+  })),
+});
+
+const isBoxForLineItem = (box = {}, item = {}, lineItems = [], boxDetails = getBoxMatchDetails(box)) => {
   const itemId = String(getLineItemRecordId(item) || '').trim();
   const itemSku = normalizeFileMatchValue(getLineItemSku(item));
-  const boxLineItemId = String(getBoxLineItemId(box) || '').trim();
-  const boxSku = getBoxPrimarySku(box);
-  const boxSkuValues = getBoxDisplaySkuValues(box);
-  const boxItems = getBoxItems(box);
+  const { boxLineItemId, boxSku, boxSkuValues, boxItems } = boxDetails;
 
   if (
     (itemId && boxLineItemId && itemId === boxLineItemId) ||
@@ -2143,11 +2152,9 @@ const isBoxForLineItem = (box = {}, item = {}, lineItems = []) => {
     return true;
   }
 
-  if (boxItems.some((boxItem) => {
-    const boxItemId = String(getBoxItemLineItemId(boxItem) || '').trim();
-    const boxItemSku = normalizeFileMatchValue(getBoxItemSku(boxItem));
-    return Boolean((itemId && boxItemId && itemId === boxItemId) || (itemSku && boxItemSku && itemSku === boxItemSku));
-  })) {
+  if (boxItems.some(({ boxItemId, boxItemSku }) =>
+    Boolean((itemId && boxItemId && itemId === boxItemId) || (itemSku && boxItemSku && itemSku === boxItemSku))
+  )) {
     return true;
   }
 
@@ -5147,6 +5154,7 @@ const Shipments = () => {
                           <button
                             type="button"
                             onClick={() => handleQuickViewShipment(shipment)}
+                            {...warmShipmentProps(shipment.id, 'quick-view')}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#dbe3ef] bg-white text-[#64748b] transition-colors hover:bg-[#f8fafc] hover:text-[#ff6900]"
                             title="View popup"
                             aria-label={`Open ${shipment.reference} quick view`}
@@ -5156,7 +5164,7 @@ const Shipments = () => {
                         </td>
                         <td className="px-6 py-3.5">
                           <div className="flex items-center gap-2">
-                            <button onClick={() => navigate(`/shipments/${shipment.id}`)} className="flex items-center gap-1 text-sm font-medium text-[#ff6900] hover:text-[#e55d00]">
+                            <button {...warmShipmentProps(shipment.id)} onClick={() => navigate(`/shipments/${shipment.id}`)} className="flex items-center gap-1 text-sm font-medium text-[#ff6900] hover:text-[#e55d00]">
                               View
                               <ArrowRight size={14} />
                             </button>
@@ -5673,6 +5681,7 @@ const Shipments = () => {
                   <button
                     type="button"
                     onClick={() => navigate(`/shipments/${quickViewShipment.id}`)}
+                    {...warmShipmentProps(quickViewShipment.id)}
                     className="rounded-lg border border-[#ffd6b6] px-3 py-2 text-xs font-semibold text-[#ff6900] hover:bg-[#fff7ed]"
                   >
                     Open Detail
@@ -5755,18 +5764,23 @@ const Shipments = () => {
                         .filter((sku, index, skus) => skus.indexOf(sku) === index)
                         .join(', ');
                     const getBoxAllRows = (box) => getBoxItems(box);
+                    const getBoxDetailsForMatch = cacheByRow((box) => getBoxMatchDetails(box));
+                    const getBoxDisplaySkuForMatch = cacheByRow((box, boxIndex) =>
+                      normalizeFileMatchValue(getBoxDisplaySku(box, boxIndex))
+                    );
                     const isBoxMatchedToItem = (box, boxIndex, item) => {
-                      if (isBoxForLineItem(box, item, quickViewItems)) return true;
+                      const boxDetails = getBoxDetailsForMatch(box);
+                      if (isBoxForLineItem(box, item, quickViewItems, boxDetails)) return true;
 
                       const itemSku = normalizeFileMatchValue(getLineItemSku(item));
-                      const displaySkuValues = getBoxDisplaySkuValues(box);
-                      const displaySku = normalizeFileMatchValue(getBoxDisplaySku(box, boxIndex));
+                      const displaySkuValues = boxDetails.boxSkuValues;
+                      const displaySku = getBoxDisplaySkuForMatch(box, boxIndex);
                       return Boolean(
                         itemSku &&
                           ((displaySku && itemSku === displaySku) || displaySkuValues.includes(itemSku))
                       );
                     };
-                    const getOutboundPackagesForItem = (item) =>
+                    const getOutboundPackagesForItem = cacheByRow((item) =>
                       getLineItemOutboundPackageGroups({
                         item,
                         boxes: quickViewBoxes,
@@ -5775,7 +5789,7 @@ const Shipments = () => {
                         getPalletChildBoxes,
                         isPalletBox,
                         getBoxKey: (box, boxIndex) => String(getBoxRecordId(box) || getBoxId(box) || getBoxPalletLabel(box, boxIndex) || boxIndex),
-                      });
+                      }));
                     const getBoxesForItem = (item) => getOutboundPackagesForItem(item).boxes;
                     const getPalletsForItem = (item) => getOutboundPackagesForItem(item).pallets;
                     const unassignedBoxes = quickViewItems.length

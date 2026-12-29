@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.jsx";
 import { getAccessTokenForProtectedRequest, getFreshSessionOnce, handleProtectedAuthFailure } from "./utils/apiAuth.js";
+import { installPageWarmup } from "./utils/pageWarmup.js";
 import { API_MUTATION_EVENT_NAME, installApiActionToasts } from "./utils/toast.js";
 // import { ToastContainer } from "react-toastify";
 // import "react-toastify/dist/ReactToastify.css";
@@ -12,6 +13,8 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
   const originalFetch = window.fetch.bind(window);
   const inFlightGetRequests = new Map();
   const recentGetResponses = new Map();
+  const warmGetRequests = new Map();
+  const WARM_REQUEST_MAX_AGE_MS = 8_000;
   const API_CACHE_STORAGE_KEY = "pickpackpro-api-get-cache-v4";
   const OLD_LOCAL_API_CACHE_KEYS = [
     "pickpackpro-api-get-cache-v1",
@@ -190,6 +193,7 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
     apiLastMutationAt = Date.now();
     inFlightGetRequests.clear();
     recentGetResponses.clear();
+    warmGetRequests.clear();
     try {
       sessionStorage.removeItem(API_CACHE_STORAGE_KEY);
     } catch {
@@ -374,6 +378,35 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
     return response;
   };
 
+  // Starts a request the user is about to need. Each answer is used once, and never after something was saved.
+  const warmRequest = (endpoint) => {
+    const headers = getAuthHeaders();
+    if (!headers.Authorization) return;
+
+    const cacheKey = getApiCacheKey(endpoint);
+    const current = warmGetRequests.get(cacheKey);
+    if (current && Date.now() - current.startedAt < WARM_REQUEST_MAX_AGE_MS) return;
+
+    const response = fetchWithAuthRetry(endpoint, {
+      method: "GET",
+      headers: { ...headers, Accept: "application/json", "X-Compact": "1" },
+      cache: "no-store",
+    }, endpoint).catch(() => null);
+    warmGetRequests.set(cacheKey, { response, startedAt: Date.now() });
+  };
+
+  const takeWarmResponse = async (cacheKey) => {
+    const warm = warmGetRequests.get(cacheKey);
+    if (!warm) return null;
+
+    warmGetRequests.delete(cacheKey);
+    if (Date.now() - warm.startedAt > WARM_REQUEST_MAX_AGE_MS) return null;
+
+    const versionBefore = apiCacheVersion;
+    const response = await warm.response;
+    return response?.ok && versionBefore === apiCacheVersion ? response : null;
+  };
+
   window.fetch = async (input, init = {}) => {
     const originalRequestUrl = typeof input === "string" || input instanceof URL ? String(input) : input?.url || "";
     const requestUrl = getSameOriginApiUrl(originalRequestUrl);
@@ -434,6 +467,11 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
         const sharedResponse = await inFlightRequest;
         return sharedResponse.clone();
       }
+    }
+
+    if (isApiGetRequest && !isFileRequest && warmGetRequests.size) {
+      const warmResponse = await takeWarmResponse(getApiCacheKey(requestUrl));
+      if (warmResponse) return warmResponse;
     }
 
     if (shouldTrackGetRequest && shouldLogGetRequests()) {
@@ -579,6 +617,7 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
   };
 
   window.__PICKPACKPRO_PREFETCH_ROLE_API__();
+  installPageWarmup({ getRole: getSessionRole, warmRequest });
 }
 
 installApiActionToasts();

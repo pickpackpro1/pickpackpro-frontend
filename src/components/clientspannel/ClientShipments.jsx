@@ -18,6 +18,8 @@ import {
   normalizeShipment as normalizeMappedShipment,
   normalizeShipmentList as normalizeMappedShipmentList,
 } from '../../utils/shipmentMapper';
+import { cacheByRow } from '../../utils/renderCache';
+import { warmShipmentProps } from '../../utils/pageWarmup';
 import { fetchShipmentSummaryPage } from '../../utils/shipmentSummary';
 import {
   findSkuOptionBySku,
@@ -7897,13 +7899,19 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
         getItemSku(content?.item || {})
       )
     );
-  const isBoxLinkedToItem = (box = {}, item = {}, itemCount = 0, shipment = {}, boxIndex = -1) => {
-    const itemIds = getItemLabelMatchIds(item);
-    const itemSku = normalizeDisplayValue(getItemSku(item));
-    const boxLineItemId = String(getBoxDirectLineItemId(box) || '').trim();
-    const boxSku = getBoxDirectSku(box);
-    const contentItems = getBoxRawContentItems(box);
-    const displayRows = getBoxContentRows(box, shipment, boxIndex);
+  const getItemMatchDetails = cacheByRow((item) => ({
+    itemIds: getItemLabelMatchIds(item),
+    itemSku: normalizeDisplayValue(getItemSku(item)),
+  }));
+  const getBoxMatchDetails = cacheByRow((box, boxIndex) => ({
+    boxLineItemId: String(getBoxDirectLineItemId(box) || '').trim(),
+    boxSku: getBoxDirectSku(box),
+    contentItems: getBoxRawContentItems(box),
+    displayRows: getBoxContentRows(box, selectedShipment || {}, boxIndex),
+  }));
+  const isBoxLinkedToItem = (box = {}, item = {}, itemCount = 0, boxIndex = -1) => {
+    const { itemIds, itemSku } = getItemMatchDetails(item);
+    const { boxLineItemId, boxSku, contentItems, displayRows } = getBoxMatchDetails(box, boxIndex);
 
     if ((boxLineItemId && itemIds.includes(boxLineItemId)) || skuTextMatchesItemSku(itemSku, boxSku)) {
       return true;
@@ -7932,7 +7940,7 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
       boxes,
       lineItems: items,
       isBoxLinkedToItem: (box, currentItem, boxIndex) =>
-        isBoxLinkedToItem(box, currentItem, items.length, selectedShipment || {}, boxIndex),
+        isBoxLinkedToItem(box, currentItem, items.length, boxIndex),
       isPalletBox: (box) => getBoxType(box) === 'pallet',
       getPalletChildBoxes,
       getBoxKey: (box, boxIndex) => String(getBoxItemsLookupId(box) || getBoxDisplayTitle(box, boxIndex) || boxIndex),
@@ -7941,11 +7949,15 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
     getOutboundPackagesForShipmentItem(item, boxes, items).boxes;
   const getPalletsForShipmentItem = (item, boxes = trackPackageRows, items = selectedShipmentViewStats.items) =>
     getOutboundPackagesForShipmentItem(item, boxes, items).pallets;
-  const getUnassignedShipmentBoxes = (boxes = trackPackageRows, items = selectedShipmentViewStats.items) =>
+  const getUnassignedShipmentBoxes = (
+    boxes = trackPackageRows,
+    items = selectedShipmentViewStats.items,
+    getPackagesForItem = cacheByRow((item) => getOutboundPackagesForShipmentItem(item, boxes, items))
+  ) =>
     boxes
       .map((box, boxIndex) => ({ box, boxIndex }))
       .filter(({ box, boxIndex }) => !items.some((item) => {
-        const packages = getOutboundPackagesForShipmentItem(item, boxes, items);
+        const packages = getPackagesForItem(item);
         const packageRows = [...packages.boxes, ...packages.pallets];
         const currentKey = String(getBoxItemsLookupId(box) || getBoxDisplayTitle(box, boxIndex) || boxIndex);
         return packageRows.some((row) => String(row.key || getBoxItemsLookupId(row.box) || getBoxDisplayTitle(row.box, row.boxIndex) || row.boxIndex) === currentKey);
@@ -9323,6 +9335,7 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
                           <button
                             type="button"
                             onClick={() => handleViewShipment(shipment)}
+                            {...warmShipmentProps(shipment.id)}
                             title="View shipment"
                             aria-label="View shipment"
                             className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-transparent text-[#475569] hover:border-[#dbe3ef] hover:bg-[#f8fafc] hover:text-[#334155]"

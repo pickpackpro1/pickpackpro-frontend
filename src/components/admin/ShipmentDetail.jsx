@@ -27,6 +27,7 @@ import {
   lineItemFileMatches as mappedFileMatchesLineItem,
   normalizeShipment as normalizeMappedShipment,
 } from '../../utils/shipmentMapper';
+import { cacheByRow } from '../../utils/renderCache';
 import {
   STANDARD_SERVICE_KEYS as STANDARD_CATALOG_SERVICE_KEYS,
   getServiceDisplayName,
@@ -4384,13 +4385,19 @@ const ShipmentDetail = () => {
   const boxSelectionBoxes = activeSubShipmentForBox
     ? getSubShipmentBoxRows(activeSubShipmentForBox, activeSubShipmentBoxData)
     : parentShipmentBoxes;
+  const getItemMatchDetails = cacheByRow((item) => ({
+    itemIds: getItemLabelMatchIds(item),
+    itemSku: normalizeAllocationSku(getItemSku(item)),
+  }));
+  const getBoxMatchDetails = cacheByRow((box) => ({
+    boxItems: getShipmentScopedBoxItems(getBoxItems(box), lineItems),
+    directLineItemId: String(getBoxItemLineItemId(box) || '').trim(),
+    directSku: normalizeAllocationSku(getBoxItemSku(box)),
+    boxDisplaySkus: getBoxDisplaySkuValues(box),
+  }));
   const isBoxLinkedToLineItem = (box = {}, item = {}, boxIndex = -1) => {
-    const itemIds = getItemLabelMatchIds(item);
-    const itemSku = normalizeAllocationSku(getItemSku(item));
-    const boxItems = getShipmentScopedBoxItems(getBoxItems(box), lineItems);
-    const directLineItemId = String(getBoxItemLineItemId(box) || '').trim();
-    const directSku = normalizeAllocationSku(getBoxItemSku(box));
-    const boxDisplaySkus = getBoxDisplaySkuValues(box);
+    const { itemIds, itemSku } = getItemMatchDetails(item);
+    const { boxItems, directLineItemId, directSku, boxDisplaySkus } = getBoxMatchDetails(box);
 
     if ((directLineItemId && itemIds.includes(directLineItemId)) || (itemSku && directSku && skuValuesMatch(itemSku, directSku))) {
       return true;
@@ -4402,7 +4409,7 @@ const ShipmentDetail = () => {
     const fallbackLineItem = getFallbackLineItemForBoxIndex(boxIndex, lineItems);
     return Boolean(!boxItems.length && fallbackLineItem && isSameLineItemForAllocation(fallbackLineItem, item));
   };
-  const getOutboundPackagesForLineItem = (item) =>
+  const getOutboundPackagesForLineItem = cacheByRow((item) =>
     getLineItemOutboundPackageGroups({
       item,
       boxes: shipmentPackageRows,
@@ -4411,7 +4418,7 @@ const ShipmentDetail = () => {
       getPalletChildBoxes,
       isPalletBox,
       getBoxKey: (box, boxIndex) => String(getBoxRecordId(box) || getBoxId(box) || getBoxPalletLabel(box, boxIndex) || boxIndex),
-    });
+    }));
   const renderLineItemOutboundPackageCard = (box = {}, boxIndex = 0) => {
     const isPallet = isPalletBox(box);
     const palletChildren = getPalletChildBoxes(box);
