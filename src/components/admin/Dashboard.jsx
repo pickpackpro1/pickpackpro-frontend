@@ -13,7 +13,7 @@ import {
   Filter,
 } from 'lucide-react';
 import { getSession } from '../../utils/auth';
-import { usePageMemory } from '../../utils/pageMemory';
+import { usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 
@@ -212,6 +212,7 @@ const Dashboard = () => {
   const [error, setError] = useState('');
 
   const loadDashboard = async (selectedFilter = arrivalsFilter) => {
+    const isNewest = pageMemory.startLoad();
     try {
       setIsLoading(pageMemory.shouldShowLoader());
       setError('');
@@ -235,16 +236,20 @@ const Dashboard = () => {
         throw dashboardResult.reason;
       }
 
+      if (!isNewest()) return;
       const dashboardPayload = extractDashboardData(dashboardResult.value);
       setDashboardData({ ...dashboardPayload });
       if (selectedFilter === 'today') pageMemory.remember({ dashboard: dashboardPayload });
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       setDashboardData(null);
     } finally {
-      setIsLoading(false);
+      if (isNewest()) setIsLoading(false);
     }
   };
+
+  useRefreshAfterPreload(pageMemory, () => loadDashboard());
 
   useEffect(() => {
     loadDashboard(arrivalsFilter);

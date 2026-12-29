@@ -7,7 +7,7 @@ import { AlertCircle, Crown, Download, FileText, RefreshCw, Search, TrendingUp, 
 import { getSession } from '../../utils/auth';
 import { getClientIdFromSources, getClientTierFromSources } from '../../utils/clientTier';
 import { getServiceDisplayName, getServiceKey, isKnownServiceCode } from '../../utils/serviceCatalog';
-import { usePageMemory } from '../../utils/pageMemory';
+import { usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const BACKEND_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://pickpackpro-backend.vercel.app').replace(/\/+$/, '');
@@ -755,6 +755,7 @@ const InvoicesClient = () => {
   });
 
   const loadInvoices = async () => {
+    const isNewest = pageMemory.startLoad();
     try {
       setIsLoading(pageMemory.shouldShowLoader());
       setError('');
@@ -777,6 +778,7 @@ const InvoicesClient = () => {
       const source = payload?.data && typeof payload.data === 'object' ? payload.data : payload || {};
       const total = Number(source.total || normalizedInvoices.length || 0);
       const limit = Number(source.limit || CLIENT_INVOICES_PAGE_SIZE) || CLIENT_INVOICES_PAGE_SIZE;
+      if (!isNewest()) return;
       setInvoices(normalizedInvoices);
       const nextMeta = {
         total,
@@ -789,6 +791,7 @@ const InvoicesClient = () => {
         pageMemory.remember({ rows: normalizedInvoices, meta: nextMeta });
       }
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       setInvoices([]);
       setInvoiceListMeta({
@@ -798,7 +801,7 @@ const InvoicesClient = () => {
         totalPages: 1,
       });
     } finally {
-      setIsLoading(false);
+      if (isNewest()) setIsLoading(false);
     }
   };
 
@@ -837,6 +840,8 @@ const InvoicesClient = () => {
   useEffect(() => {
     loadClientTier();
   }, []);
+
+  useRefreshAfterPreload(pageMemory, () => loadInvoices());
 
   useEffect(() => {
     loadInvoices();

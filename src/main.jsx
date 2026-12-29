@@ -2,6 +2,9 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.jsx";
 import { getAccessTokenForProtectedRequest, getFreshSessionOnce, handleProtectedAuthFailure } from "./utils/apiAuth.js";
+import { getSession, isTokenExpired } from "./utils/auth.js";
+import { createPagePreloader, takePreloadedAnswer } from "./utils/pagePreload.js";
+import { getFirstRequests } from "./utils/pageRequests.js";
 import { installPageWarmup } from "./utils/pageWarmup.js";
 import { API_MUTATION_EVENT_NAME, installApiActionToasts } from "./utils/toast.js";
 // import { ToastContainer } from "react-toastify";
@@ -28,6 +31,7 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
   const maxStoredBodyChars = 250_000;
   let apiCacheVersion = 0;
   let apiLastMutationAt = 0;
+  let pageRequestsRunning = 0;
   const shouldLogGetRequests = () => window.__PICKPACKPRO_DEBUG_GETS__ === true;
 
   try {
@@ -407,7 +411,7 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
     return response?.ok && versionBefore === apiCacheVersion ? response : null;
   };
 
-  window.fetch = async (input, init = {}) => {
+  const fetchForPage = async (input, init = {}) => {
     const originalRequestUrl = typeof input === "string" || input instanceof URL ? String(input) : input?.url || "";
     const requestUrl = getSameOriginApiUrl(originalRequestUrl);
     const fetchInput = buildFetchInput(input, requestUrl);
@@ -421,6 +425,9 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
     // FIX: Added check for file requests to skip all caching logic
     const isFileRequest = requestUrl.includes("/api/files");
     if (isApiGetRequest && !isFileRequest) {
+      const preloadedAnswer = takePreloadedAnswer(requestUrl);
+      if (preloadedAnswer) return preloadedAnswer;
+
       // Ask for the de-duplicated format; parseApiJson expands it.
       const headers = getRequestHeaders(fetchInput, init);
       headers.set("X-Compact", "1");
@@ -546,6 +553,15 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
     return response;
   };
 
+  window.fetch = async (input, init = {}) => {
+    pageRequestsRunning += 1;
+    try {
+      return await fetchForPage(input, init);
+    } finally {
+      pageRequestsRunning -= 1;
+    }
+  };
+
   const getAuthHeaders = () => {
     try {
       const session = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || "null") || {};
@@ -579,11 +595,16 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
     });
   };
 
+  const getOwnClientEndpoints = () => {
+    const user = getSession()?.rawUser || {};
+    const clientId = user.clientId || user.client_id || user.client?.id;
+    return clientId ? [`/api/clients/${clientId}`] : [];
+  };
+
   const getRolePrefetchEndpoints = (role = "") => {
     switch (String(role || "").toLowerCase()) {
       case "admin":
         return [
-          "/api/dashboard/admin?arrivalsFilter=today",
           "/api/clients",
           "/api/users",
           "/api/settings",
@@ -592,22 +613,34 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
         ];
       case "client":
         return [
-          "/api/dashboard/client",
-          "/api/invoices",
           "/api/products",
-        ];
-      case "staff":
-        return [
-          "/api/dashboard/staff",
+          "/api/pricing",
+          ...getOwnClientEndpoints(),
         ];
       default:
         return [];
     }
   };
 
+  const pagePreloader = createPagePreloader({
+    isPageLoading: () => pageRequestsRunning > 0,
+    fetchAnswer: async (endpoint) => {
+      const headers = getAuthHeaders();
+      if (!headers.Authorization || isTokenExpired(getSession()?.token)) return "";
+
+      const response = await fetchWithAuthRetry(endpoint, {
+        method: "GET",
+        headers: { ...headers, Accept: "application/json", "X-Compact": "1" },
+        cache: "no-store",
+      }, endpoint).catch(() => null);
+      return response?.ok ? response.text() : "";
+    },
+  });
+
   let prefetchTimer = 0;
   window.__PICKPACKPRO_PREFETCH_ROLE_API__ = (role = getSessionRole()) => {
     // Let the page the user opened load first; this only warms up the pages they may open next.
+    pagePreloader.start(String(role || "").toLowerCase());
     window.clearTimeout(prefetchTimer);
     prefetchTimer = window.setTimeout(() => {
       const run = () => prefetchApiEndpoints(getRolePrefetchEndpoints(role));
@@ -616,6 +649,10 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
     }, 4000);
   };
 
+  // Ask for the opening page's data now, while its code is still downloading. An expired login is renewed first by App.
+  if (!isTokenExpired(getSession()?.token)) {
+    getFirstRequests(getSessionRole(), window.location.pathname).forEach(warmRequest);
+  }
   window.__PICKPACKPRO_PREFETCH_ROLE_API__();
   installPageWarmup({ getRole: getSessionRole, warmRequest });
 }

@@ -29,7 +29,7 @@ import {
   hasReceivingShipmentDiscrepancy,
   isReceivingComplete,
 } from "../../utils/receiving";
-import { usePageMemory } from "../../utils/pageMemory";
+import { usePageMemory, useRefreshAfterPreload } from "../../utils/pageMemory";
 
 const API_BASE_URL = '';
 const RECEIVING_PAGE_SIZE = 25;
@@ -156,6 +156,7 @@ const ReceivingStaff = () => {
   });
 
   const loadPendingArrivals = async ({ page = currentPage } = {}) => {
+    const isNewest = pageMemory.startLoad();
     try {
       setIsLoading(pageMemory.shouldShowLoader());
       setError("");
@@ -177,6 +178,7 @@ const ReceivingStaff = () => {
         if (!shipmentsById.has(key)) shipmentsById.set(key, shipment);
       });
 
+      if (!isNewest()) return;
       setPendingArrivals([...shipmentsById.values()]);
       const source = payload?.data && typeof payload.data === "object" ? payload.data : payload || {};
       const total = Number(source.total || shipmentsById.size || 0);
@@ -190,12 +192,15 @@ const ReceivingStaff = () => {
       setQueueMeta(nextMeta);
       if (page === 1) pageMemory.remember({ rows: [...shipmentsById.values()], meta: nextMeta });
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       setPendingArrivals([]);
     } finally {
-      setIsLoading(false);
+      if (isNewest()) setIsLoading(false);
     }
   };
+
+  useRefreshAfterPreload(pageMemory, () => loadPendingArrivals());
 
   useEffect(() => {
     loadPendingArrivals({ page: currentPage });

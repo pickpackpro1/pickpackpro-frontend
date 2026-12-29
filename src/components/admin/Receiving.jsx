@@ -20,7 +20,7 @@ import {
   hasReceivingShipmentDiscrepancy,
   isReceivingComplete,
 } from '../../utils/receiving';
-import { usePageMemory } from '../../utils/pageMemory';
+import { usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 import { Package, AlertCircle, RefreshCw } from 'lucide-react';
 import ScanWorkflowButton from '../common/ScanWorkflowButton';
 import GlobalScanButton from '../common/GlobalScanButton';
@@ -170,6 +170,7 @@ const Receiving = () => {
   });
 
   const loadPendingArrivals = async ({ page = currentPage } = {}) => {
+    const isNewest = pageMemory.startLoad();
     try {
       setIsLoading(pageMemory.shouldShowLoader());
       setError('');
@@ -191,6 +192,7 @@ const Receiving = () => {
         if (!shipmentsById.has(key)) shipmentsById.set(key, shipment);
       });
 
+      if (!isNewest()) return;
       setPendingArrivals([...shipmentsById.values()]);
       const source = payload?.data && typeof payload.data === 'object' ? payload.data : payload || {};
       const total = Number(source.total || shipmentsById.size || 0);
@@ -204,12 +206,15 @@ const Receiving = () => {
       setQueueMeta(nextMeta);
       if (page === 1) pageMemory.remember({ rows: [...shipmentsById.values()], meta: nextMeta });
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       setPendingArrivals([]);
     } finally {
-      setIsLoading(false);
+      if (isNewest()) setIsLoading(false);
     }
   };
+
+  useRefreshAfterPreload(pageMemory, () => loadPendingArrivals());
 
   useEffect(() => {
     loadPendingArrivals({ page: currentPage });

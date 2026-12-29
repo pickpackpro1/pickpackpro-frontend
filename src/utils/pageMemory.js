@@ -1,13 +1,15 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getSession } from './auth';
+import { claimPreloadedAnswers, releasePreloadedAnswers } from './pagePreload';
 import { API_MUTATION_EVENT_NAME } from './toast';
 
 // Keeps the last list each page showed, so opening the page again shows it straight away while fresh
 // data loads. Kept per user, in this browser tab only, and always replaced by the fresh answer.
 const STORAGE_PREFIX = 'pickpackpro-page-memory:';
-const MAX_AGE_MS = 2 * 60 * 60 * 1000;
+export const PAGE_MEMORY_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 const MAX_STORED_CHARS = 400_000;
 const memory = new Map();
+const forgetListeners = new Set();
 
 const getUserKey = () => {
   const session = getSession();
@@ -15,7 +17,7 @@ const getUserKey = () => {
 };
 
 const isUsable = (entry, userKey) =>
-  Boolean(entry && userKey && entry.userKey === userKey && Date.now() - Number(entry.savedAt || 0) <= MAX_AGE_MS);
+  Boolean(entry && userKey && entry.userKey === userKey && Date.now() - Number(entry.savedAt || 0) <= PAGE_MEMORY_MAX_AGE_MS);
 
 export const recallPage = (pageKey) => {
   const userKey = getUserKey();
@@ -45,6 +47,8 @@ export const rememberPage = (pageKey, value) => {
   }
 };
 
+export const onPagesForgotten = (listener) => forgetListeners.add(listener);
+
 export const forgetPages = () => {
   memory.clear();
   try {
@@ -54,6 +58,7 @@ export const forgetPages = () => {
   } catch {
     // Nothing stored.
   }
+  forgetListeners.forEach((listener) => listener());
 };
 
 if (typeof window !== 'undefined') {
@@ -65,17 +70,57 @@ if (typeof window !== 'undefined') {
 }
 
 export const usePageMemory = (pageKey) => {
-  const [remembered] = useState(() => recallPage(pageKey));
+  const [{ remembered, openedFromPreload }] = useState(() => {
+    const kept = recallPage(pageKey);
+    return { remembered: kept, openedFromPreload: !kept && claimPreloadedAnswers(window.location.pathname) };
+  });
   const isQuietLoad = useRef(Boolean(remembered));
+  const newestLoads = useRef({});
 
   return {
     remembered,
+    openedFromPreload,
     // Only the first load after opening the page is quiet, and only when there is something to show meanwhile.
     shouldShowLoader: () => {
       const show = !isQuietLoad.current;
       isQuietLoad.current = false;
       return show;
     },
+    // Call at the start of a load. The returned check is true until a newer load starts, so an older answer that
+    // arrives late (a search typed while the list was loading) never replaces a newer one.
+    // Lists that load separately on one page each pass their own name.
+    startLoad: (listName = 'main') => {
+      const thisLoad = (newestLoads.current[listName] || 0) + 1;
+      newestLoads.current[listName] = thisLoad;
+      return () => thisLoad === newestLoads.current[listName];
+    },
+    loadQuietly: () => {
+      isQuietLoad.current = true;
+    },
     remember: (value) => rememberPage(pageKey, value),
   };
+};
+
+const REFRESH_AFTER_PRELOAD_MS = 400;
+
+// A page opened with an answer that was loaded earlier in the background shows it at once, then loads fresh data.
+export const useRefreshAfterPreload = (pageMemory, reload) => {
+  const latestReload = useRef(reload);
+  useEffect(() => {
+    latestReload.current = reload;
+  });
+  const { openedFromPreload } = pageMemory;
+
+  useEffect(() => {
+    if (!openedFromPreload) return undefined;
+
+    const timer = window.setTimeout(() => {
+      releasePreloadedAnswers();
+      pageMemory.loadQuietly();
+      latestReload.current();
+    }, REFRESH_AFTER_PRELOAD_MS);
+    return () => window.clearTimeout(timer);
+    // Runs once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 };

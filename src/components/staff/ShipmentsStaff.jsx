@@ -55,7 +55,7 @@ import {
   normalizeServiceCode,
 } from "../../utils/serviceCatalog";
 import { fetchBoxItemsBatch, getBatchItemsForBox } from "../../utils/boxItemsBatch";
-import { usePageMemory } from "../../utils/pageMemory";
+import { usePageMemory, useRefreshAfterPreload } from "../../utils/pageMemory";
 import GlobalScanButton from "../common/GlobalScanButton";
 
 const API_BASE_URL = '';
@@ -4512,6 +4512,7 @@ const ShipmentsStaff = () => {
   };
 
   const loadShipments = async ({ page = currentPage } = {}) => {
+    const isNewest = pageMemory.startLoad();
     try {
       setIsLoading(pageMemory.shouldShowLoader());
       setError("");
@@ -4540,6 +4541,7 @@ const ShipmentsStaff = () => {
           limit: summaryResult.meta.limit,
           totalPages: summaryResult.meta.totalPages,
         };
+        if (!isNewest()) return;
         setShipments(shipmentRows.map(normalizeShipment));
       } catch {
         const query = new URLSearchParams({
@@ -4567,17 +4569,20 @@ const ShipmentsStaff = () => {
           totalPages: Number(source.totalPages || source.total_pages || Math.ceil(total / limit)) || 1,
         };
         const normalizedRows = shipmentRows.map(normalizeShipment);
+        if (!isNewest()) return;
         setShipments(normalizedRows);
       }
+      if (!isNewest()) return;
       setShipmentListMeta(nextMeta);
       if (page === 1 && !debouncedSearchTerm.trim()) {
         pageMemory.remember({ rows: shipmentRows.map(normalizeShipment), meta: nextMeta });
       }
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       setShipments([]);
     } finally {
-      setIsLoading(false);
+      if (isNewest()) setIsLoading(false);
     }
   };
 
@@ -4687,6 +4692,8 @@ const ShipmentsStaff = () => {
 
     return () => window.clearTimeout(timer);
   }, [searchTerm]);
+
+  useRefreshAfterPreload(pageMemory, () => loadShipments());
 
   useEffect(() => {
     loadShipments({ page: currentPage });

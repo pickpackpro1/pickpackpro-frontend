@@ -31,7 +31,7 @@ import {
   getProductWeightValue,
 } from '../../utils/productFields';
 import { API_MUTATION_EVENT_NAME } from '../../utils/toast';
-import { usePageMemory } from '../../utils/pageMemory';
+import { usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const PRODUCTS_PER_PAGE = 25;
@@ -324,6 +324,7 @@ const ProductsClient = () => {
   const importInputRef = useRef(null);
 
   const loadProducts = async () => {
+    const isNewest = pageMemory.startLoad();
     try {
       setIsLoading(pageMemory.shouldShowLoader());
       setError('');
@@ -345,6 +346,7 @@ const ProductsClient = () => {
       });
       const payload = await parseResponse(response);
       const productRows = extractProducts(payload).map(normalizeProduct);
+      if (!isNewest()) return;
       setProducts(productRows);
       const nextMeta = extractProductPagination(payload, productRows);
       setProductListMeta(nextMeta);
@@ -352,6 +354,7 @@ const ProductsClient = () => {
         pageMemory.remember({ rows: productRows, meta: nextMeta });
       }
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       setProducts([]);
       setProductListMeta({
@@ -361,9 +364,11 @@ const ProductsClient = () => {
         totalPages: 1,
       });
     } finally {
-      setIsLoading(false);
+      if (isNewest()) setIsLoading(false);
     }
   };
+
+  useRefreshAfterPreload(pageMemory, () => loadProducts());
 
   useEffect(() => {
     loadProducts();

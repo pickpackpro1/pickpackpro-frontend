@@ -12,7 +12,7 @@ import {
   normalizeShipment as normalizeMappedShipment,
   normalizeShipmentList as normalizeMappedShipmentList,
 } from '../../utils/shipmentMapper';
-import { rememberPage, usePageMemory } from '../../utils/pageMemory';
+import { rememberPage, usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const BACKEND_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://pickpackpro-backend.vercel.app';
@@ -2437,7 +2437,8 @@ const mergeAwaitingFbaClientOptions = (...optionGroups) => {
 };
 
 const AwaitingFbaLabels = () => {
-  const { remembered } = usePageMemory('admin-awaiting-fba');
+  const pageMemory = usePageMemory('admin-awaiting-fba');
+  const { remembered } = pageMemory;
   const [rows, setRows] = useState(remembered?.rows || []);
   const [filesByBox, setFilesByBox] = useState(remembered?.filesByBox || {});
   const [clientOptions, setClientOptions] = useState(remembered?.clientOptions || []);
@@ -2597,6 +2598,8 @@ const AwaitingFbaLabels = () => {
   useEffect(() => {
     loadAwaitingFbaLabelsRef.current = loadAwaitingFbaLabels;
   }, [loadAwaitingFbaLabels]);
+
+  useRefreshAfterPreload(pageMemory, () => loadAwaitingFbaLabels({ showLoader: false }));
 
   useEffect(() => {
     const loadTimer = window.setTimeout(() => {

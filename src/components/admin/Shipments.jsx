@@ -85,7 +85,7 @@ import {
   getShipmentNoteAttachments,
   uploadShipmentNoteAttachment,
 } from '../../utils/shipmentNoteAttachments';
-import { usePageMemory } from '../../utils/pageMemory';
+import { usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const BACKEND_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://pickpackpro-backend.vercel.app';
@@ -3920,6 +3920,7 @@ const Shipments = () => {
   };
 
   const loadShipments = async ({ pinnedShipments = [], excludedKeys = [], preferFullList = false, page = currentPage } = {}) => {
+    const isNewest = pageMemory.startLoad();
     const requestedPinnedRows = (Array.isArray(pinnedShipments) ? pinnedShipments : [pinnedShipments])
       .filter(Boolean)
       .map(normalizeShipment);
@@ -3998,6 +3999,7 @@ const Shipments = () => {
         };
       }
 
+      if (!isNewest()) return;
       const normalizedRows = shipmentRows.map(normalizeShipment).filter((shipment) => !isExcludedShipment(shipment));
       const visiblePinnedRows = page === 1 ? pinnedRows.filter((shipment) => !isExcludedShipment(shipment)) : [];
       setShipments(mergeShipmentRows(visiblePinnedRows, normalizedRows));
@@ -4006,6 +4008,7 @@ const Shipments = () => {
         pageMemory.remember({ rows: normalizedRows, meta: nextMeta });
       }
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       showToast('error', requestError.message || 'Failed to load shipments.');
       setShipments((currentShipments) =>
@@ -4014,7 +4017,7 @@ const Shipments = () => {
           : currentShipments.filter((shipment) => !isExcludedShipment(shipment))
       );
     } finally {
-      setIsLoading(false);
+      if (isNewest()) setIsLoading(false);
     }
   };
 
@@ -4340,6 +4343,8 @@ const Shipments = () => {
 
     return () => window.clearTimeout(timer);
   }, [searchTerm]);
+
+  useRefreshAfterPreload(pageMemory, () => loadShipments());
 
   useEffect(() => {
     loadShipments({ page: currentPage });

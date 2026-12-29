@@ -8,7 +8,7 @@ import { getSession } from '../../utils/auth';
 import { API_MUTATION_EVENT_NAME } from '../../utils/toast';
 import { FileText, CheckCircle, AlertCircle, Download, Eye, RefreshCw, X, Send, Plus, Pencil, Trash2, Search } from 'lucide-react';
 import { getServiceDisplayName, getServiceKey, isKnownServiceCode } from '../../utils/serviceCatalog';
-import { usePageMemory } from '../../utils/pageMemory';
+import { usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const BILLING_PAGE_SIZE = 20;
@@ -1316,6 +1316,7 @@ const Billing = () => {
     const currentSearchTerm = String(debouncedInvoiceSearchTerms[category] || '').trim();
     const currentStatusFilter = String(invoiceStatusFilters[category] || 'all').trim() || 'all';
 
+    const isNewest = pageMemory.startLoad(category);
     try {
       const shouldShowLoader = pageMemory.shouldShowLoader() || category !== INVOICE_CATEGORY_DISPATCH;
       setInvoiceLoading((currentLoading) => ({ ...currentLoading, [category]: shouldShowLoader }));
@@ -1338,6 +1339,7 @@ const Billing = () => {
       const normalizedInvoices = extractInvoices(payload)
         .map(normalizeInvoice)
         .filter((invoice) => !getInvoiceLookupCandidates(invoice).some((key) => deletedKeySet.has(key)));
+      if (!isNewest()) return;
       setInvoicesForCategory(category, normalizedInvoices);
       const source = payload?.data && typeof payload.data === 'object' ? payload.data : payload || {};
       const total = Number(source.total || normalizedInvoices.length || 0);
@@ -1353,6 +1355,7 @@ const Billing = () => {
         pageMemory.remember({ rows: normalizedInvoices, meta: nextMeta });
       }
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       setInvoicesForCategory(category, []);
       setInvoiceListMetas((currentMetas) => ({
@@ -1395,6 +1398,8 @@ const Billing = () => {
     loadClients();
     loadSettings();
   }, []);
+
+  useRefreshAfterPreload(pageMemory, () => loadInvoices());
 
   useEffect(() => {
     loadInvoices(invoiceCategory);

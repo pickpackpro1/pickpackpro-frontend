@@ -6,7 +6,7 @@ import LoadingState from '../common/LoadingState';
 import FullPageLoader from '../common/FullPageLoader';
 import { getSession } from '../../utils/auth';
 import { getServiceDisplayName, getServiceKey, normalizeServiceList } from '../../utils/serviceCatalog';
-import { usePageMemory } from '../../utils/pageMemory';
+import { usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 
@@ -181,64 +181,66 @@ const ClientDashboard = () => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  useEffect(() => {
-    const loadDashboard = async () => {
-      try {
-        setIsLoading(pageMemory.shouldShowLoader());
-        setError('');
-        const query = new URLSearchParams({ view: 'light' });
+  const loadDashboard = async () => {
+    try {
+      setIsLoading(pageMemory.shouldShowLoader());
+      setError('');
+      const query = new URLSearchParams({ view: 'light' });
 
-        const [dashboardResult, shipmentsResult, invoicesResult] = await Promise.allSettled([
-          fetch(`${API_BASE_URL}/api/dashboard/client`, {
-            method: 'GET',
-            headers: buildHeaders(),
-          }).then(parseResponse),
-          fetch(`${API_BASE_URL}/api/shipments${query.toString() ? `?${query.toString()}` : ''}`, {
-            method: 'GET',
-            headers: buildHeaders(),
-          }).then(parseResponse),
-          fetch(`${API_BASE_URL}/api/invoices`, {
-            method: 'GET',
-            headers: buildHeaders(),
-          }).then(parseResponse),
-        ]);
+      const [dashboardResult, shipmentsResult, invoicesResult] = await Promise.allSettled([
+        fetch(`${API_BASE_URL}/api/dashboard/client`, {
+          method: 'GET',
+          headers: buildHeaders(),
+        }).then(parseResponse),
+        fetch(`${API_BASE_URL}/api/shipments${query.toString() ? `?${query.toString()}` : ''}`, {
+          method: 'GET',
+          headers: buildHeaders(),
+        }).then(parseResponse),
+        fetch(`${API_BASE_URL}/api/invoices`, {
+          method: 'GET',
+          headers: buildHeaders(),
+        }).then(parseResponse),
+      ]);
 
-        const dashboardPayload =
-          dashboardResult.status === 'fulfilled' ? extractDashboardPayload(dashboardResult.value) : {};
-        const shipmentRows =
-          shipmentsResult.status === 'fulfilled' ? extractRows(shipmentsResult.value, ['shipments']) : [];
-        const invoiceRows =
-          invoicesResult.status === 'fulfilled' ? extractRows(invoicesResult.value, ['invoices']) : [];
+      const dashboardPayload =
+        dashboardResult.status === 'fulfilled' ? extractDashboardPayload(dashboardResult.value) : {};
+      const shipmentRows =
+        shipmentsResult.status === 'fulfilled' ? extractRows(shipmentsResult.value, ['shipments']) : [];
+      const invoiceRows =
+        invoicesResult.status === 'fulfilled' ? extractRows(invoicesResult.value, ['invoices']) : [];
 
-        if (
-          dashboardResult.status === 'rejected' &&
-          shipmentsResult.status === 'rejected' &&
-          invoicesResult.status === 'rejected'
-        ) {
-          throw dashboardResult.reason;
-        }
-
-        const nextDashboard = {
-          ...dashboardPayload,
-          shipments: firstNonEmptyRows(
-            extractRows(dashboardPayload, ['shipments', 'activeShipments', 'active_shipments']),
-            shipmentRows
-          ),
-          invoices: firstNonEmptyRows(
-            extractRows(dashboardPayload, ['recentInvoices', 'invoices']),
-            invoiceRows
-          ),
-        };
-        setDashboard(nextDashboard);
-        pageMemory.remember({ dashboard: nextDashboard });
-      } catch (requestError) {
-        setError(requestError.message);
-        setDashboard(null);
-      } finally {
-        setIsLoading(false);
+      if (
+        dashboardResult.status === 'rejected' &&
+        shipmentsResult.status === 'rejected' &&
+        invoicesResult.status === 'rejected'
+      ) {
+        throw dashboardResult.reason;
       }
-    };
 
+      const nextDashboard = {
+        ...dashboardPayload,
+        shipments: firstNonEmptyRows(
+          extractRows(dashboardPayload, ['shipments', 'activeShipments', 'active_shipments']),
+          shipmentRows
+        ),
+        invoices: firstNonEmptyRows(
+          extractRows(dashboardPayload, ['recentInvoices', 'invoices']),
+          invoiceRows
+        ),
+      };
+      setDashboard(nextDashboard);
+      pageMemory.remember({ dashboard: nextDashboard });
+    } catch (requestError) {
+      setError(requestError.message);
+      setDashboard(null);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useRefreshAfterPreload(pageMemory, () => loadDashboard());
+
+  useEffect(() => {
     loadDashboard();
   }, []);
 

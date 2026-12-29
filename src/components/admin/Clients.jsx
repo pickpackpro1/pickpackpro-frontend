@@ -5,7 +5,7 @@ import Layout from './adminlayout/Layout';
 import LoadingState from '../common/LoadingState';
 import FullPageLoader from '../common/FullPageLoader';
 import { getSession } from '../../utils/auth';
-import { usePageMemory } from '../../utils/pageMemory';
+import { usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 import {
   Search,
   Plus,
@@ -489,6 +489,7 @@ const Clients = () => {
   const pageSize = 10;
 
   const loadClients = async () => {
+    const isNewest = pageMemory.startLoad();
     try {
       setIsLoading(pageMemory.shouldShowLoader());
       setError('');
@@ -512,6 +513,7 @@ const Clients = () => {
       const source = payload?.data && typeof payload.data === 'object' ? payload.data : payload || {};
       const total = Number(source.total || rows.length || 0);
       const limit = Number(source.limit || pageSize) || pageSize;
+      if (!isNewest()) return;
       setClients(rows);
       const nextMeta = {
         total,
@@ -524,6 +526,7 @@ const Clients = () => {
         pageMemory.remember({ rows, meta: nextMeta });
       }
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       setClients([]);
       setClientListMeta({
@@ -533,9 +536,11 @@ const Clients = () => {
         totalPages: 1,
       });
     } finally {
-      setIsLoading(false);
+      if (isNewest()) setIsLoading(false);
     }
   };
+
+  useRefreshAfterPreload(pageMemory, () => loadClients());
 
   useEffect(() => {
     loadClients();

@@ -646,135 +646,140 @@ const MyTasks = () => {
     return attendanceState;
   };
 
+  const loadShipmentRows = async () => {
+    const shipmentsPayload = await fetch(`${API_BASE_URL}/api/shipments?page=1&limit=3&view=light&services=1`, {
+      method: "GET",
+      headers: buildHeaders(),
+    }).then(parseResponse);
+    const shipmentRows = extractRows(shipmentsPayload);
+    const normalizedRows = shipmentRows.map(normalizeShipment);
+    const shipmentDetailResults = await Promise.allSettled(
+      normalizedRows.map(async (row, index) => {
+        if (Number(row.units || 0) > 0 || !row.id) return shipmentRows[index];
+
+        const lookupCandidates = getShipmentLookupCandidates(shipmentRows[index], row);
+
+        for (const lookupId of lookupCandidates) {
+          try {
+            const detailResponse = await fetch(`${API_BASE_URL}/api/shipments/${encodeURIComponent(lookupId)}`, {
+              method: "GET",
+              headers: buildHeaders(),
+              cache: "no-store",
+            });
+            const detail = extractShipmentDetail(await parseResponse(detailResponse));
+            const detailLineItems = getLineItems(detail);
+            const rowLineItems = getLineItems(shipmentRows[index]);
+            const detailUnits = getShipmentUnits(detail);
+            const rowUnits = getShipmentUnits(shipmentRows[index]);
+
+            return {
+              ...shipmentRows[index],
+              ...detail,
+              id: getShipmentId(shipmentRows[index]) || getShipmentId(detail),
+              reference: shipmentRows[index]?.reference || detail?.reference || row.reference,
+              shipment_line_items: detailLineItems.length ? detailLineItems : rowLineItems,
+              units: detailUnits || rowUnits,
+            };
+          } catch {
+            // Some endpoints accept UUIDs while others accept shipment references.
+          }
+        }
+
+        return shipmentRows[index];
+      })
+    );
+
+    const enrichedShipmentRows = shipmentDetailResults.map((result, index) =>
+      result.status === "fulfilled" ? result.value : shipmentRows[index]
+    );
+    const serviceLookups = enrichedShipmentRows.map((shipment, index) => {
+      const normalizedShipment = normalizeShipment(shipment);
+      const existingServices = extractServiceTasks(shipment);
+      const lookupCandidates = existingServices.length || Array.isArray(shipment?.serviceTasks) || !normalizedShipment.id
+        ? []
+        : getShipmentLookupCandidates(shipment, normalizedShipment);
+
+      return {
+        existingServices,
+        lookupCandidates,
+        batchLookupId: lookupCandidates.find(isUuidValue) || "",
+        originalIndex: index,
+      };
+    });
+    const batchShipmentIds = serviceLookups.map((lookup) => lookup.batchLookupId).filter(Boolean);
+    let batchServices = null;
+
+    if (batchShipmentIds.length) {
+      try {
+        batchServices = await fetchShipmentServicesBatch({
+          apiBaseUrl: API_BASE_URL,
+          headers: buildHeaders(),
+          parseResponse,
+          shipmentIds: batchShipmentIds,
+        });
+      } catch {
+        batchServices = null;
+      }
+    }
+
+    const serviceResults = await Promise.allSettled(
+      enrichedShipmentRows.map(async (shipment, index) => {
+        const normalizedShipment = normalizeShipment(shipment);
+        const existingServices = serviceLookups[index]?.existingServices || extractServiceTasks(shipment);
+        if (existingServices.length || Array.isArray(shipment?.serviceTasks) || !normalizedShipment.id) return existingServices;
+
+        const lookupCandidates = serviceLookups[index]?.lookupCandidates || getShipmentLookupCandidates(shipment, normalizedShipment);
+        const batchLookupId = serviceLookups[index]?.batchLookupId || "";
+
+        if (batchServices && batchLookupId) {
+          return getBatchServicesForShipment(batchServices, batchLookupId);
+        }
+
+        for (const lookupId of lookupCandidates) {
+          try {
+            const servicesResponse = await fetch(`${API_BASE_URL}/api/shipments/${encodeURIComponent(lookupId)}/services`, {
+              method: "GET",
+              headers: buildHeaders(),
+              cache: "no-store",
+            });
+            return extractServiceTasks(await parseResponse(servicesResponse));
+          } catch {
+            // Try the next shipment identifier.
+          }
+        }
+
+        return extractServiceTasks(shipmentRows[index]);
+      })
+    );
+    const rowsWithServices = enrichedShipmentRows.map((shipment, index) => {
+      const loadedServices = serviceResults[index]?.status === "fulfilled" ? serviceResults[index].value : [];
+      const serviceTasks = loadedServices.length ? loadedServices : extractServiceTasks(shipment);
+
+      return {
+        ...shipment,
+        services: serviceTasks,
+        serviceTasks,
+        service_tasks: serviceTasks,
+      };
+    });
+
+    return rowsWithServices.map(normalizeShipment);
+  };
+
   const loadData = async () => {
     try {
       setIsLoading(pageMemory.shouldShowLoader());
       setError("");
-      const [shipmentsResponse, dashboardResponse, statusResponse, entriesResponse] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/shipments?page=1&limit=3&view=light`, { method: "GET", headers: buildHeaders() }),
-        fetch(`${API_BASE_URL}/api/dashboard/staff`, { method: "GET", headers: buildHeaders() }),
-        fetch(`${API_BASE_URL}/api/time/status`, { method: "GET", headers: buildHeaders() }),
-        fetch(`${API_BASE_URL}/api/time/entries?limit=25`, { method: "GET", headers: buildHeaders() }),
+      const getPayload = (path) =>
+        fetch(`${API_BASE_URL}${path}`, { method: "GET", headers: buildHeaders() }).then(parseResponse);
+      const [nextRows, dashboardPayload, statusPayload, entriesPayload] = await Promise.all([
+        loadShipmentRows(),
+        getPayload("/api/dashboard/staff"),
+        getPayload("/api/time/status"),
+        getPayload("/api/time/entries?limit=25"),
       ]);
-
-      const shipmentsPayload = await parseResponse(shipmentsResponse);
-      const dashboardPayload = await parseResponse(dashboardResponse);
-      const statusPayload = await parseResponse(statusResponse);
-      const entriesPayload = await parseResponse(entriesResponse);
       const dashboardData = dashboardPayload?.data || dashboardPayload?.dashboard || dashboardPayload || {};
-      const shipmentRows = extractRows(shipmentsPayload);
-      const normalizedRows = shipmentRows.map(normalizeShipment);
-      const shipmentDetailResults = await Promise.allSettled(
-        normalizedRows.map(async (row, index) => {
-          if (Number(row.units || 0) > 0 || !row.id) return shipmentRows[index];
 
-          const lookupCandidates = getShipmentLookupCandidates(shipmentRows[index], row);
-
-          for (const lookupId of lookupCandidates) {
-            try {
-              const detailResponse = await fetch(`${API_BASE_URL}/api/shipments/${encodeURIComponent(lookupId)}`, {
-                method: "GET",
-                headers: buildHeaders(),
-                cache: "no-store",
-              });
-              const detail = extractShipmentDetail(await parseResponse(detailResponse));
-              const detailLineItems = getLineItems(detail);
-              const rowLineItems = getLineItems(shipmentRows[index]);
-              const detailUnits = getShipmentUnits(detail);
-              const rowUnits = getShipmentUnits(shipmentRows[index]);
-
-              return {
-                ...shipmentRows[index],
-                ...detail,
-                id: getShipmentId(shipmentRows[index]) || getShipmentId(detail),
-                reference: shipmentRows[index]?.reference || detail?.reference || row.reference,
-                shipment_line_items: detailLineItems.length ? detailLineItems : rowLineItems,
-                units: detailUnits || rowUnits,
-              };
-            } catch {
-              // Some endpoints accept UUIDs while others accept shipment references.
-            }
-          }
-
-          return shipmentRows[index];
-        })
-      );
-
-      const enrichedShipmentRows = shipmentDetailResults.map((result, index) =>
-        result.status === "fulfilled" ? result.value : shipmentRows[index]
-      );
-      const serviceLookups = enrichedShipmentRows.map((shipment, index) => {
-        const normalizedShipment = normalizeShipment(shipment);
-        const existingServices = extractServiceTasks(shipment);
-        const lookupCandidates = existingServices.length || !normalizedShipment.id
-          ? []
-          : getShipmentLookupCandidates(shipment, normalizedShipment);
-
-        return {
-          existingServices,
-          lookupCandidates,
-          batchLookupId: lookupCandidates.find(isUuidValue) || "",
-          originalIndex: index,
-        };
-      });
-      const batchShipmentIds = serviceLookups.map((lookup) => lookup.batchLookupId).filter(Boolean);
-      let batchServices = null;
-
-      if (batchShipmentIds.length) {
-        try {
-          batchServices = await fetchShipmentServicesBatch({
-            apiBaseUrl: API_BASE_URL,
-            headers: buildHeaders(),
-            parseResponse,
-            shipmentIds: batchShipmentIds,
-          });
-        } catch {
-          batchServices = null;
-        }
-      }
-
-      const serviceResults = await Promise.allSettled(
-        enrichedShipmentRows.map(async (shipment, index) => {
-          const normalizedShipment = normalizeShipment(shipment);
-          const existingServices = serviceLookups[index]?.existingServices || extractServiceTasks(shipment);
-          if (existingServices.length || !normalizedShipment.id) return existingServices;
-
-          const lookupCandidates = serviceLookups[index]?.lookupCandidates || getShipmentLookupCandidates(shipment, normalizedShipment);
-          const batchLookupId = serviceLookups[index]?.batchLookupId || "";
-
-          if (batchServices && batchLookupId) {
-            return getBatchServicesForShipment(batchServices, batchLookupId);
-          }
-
-          for (const lookupId of lookupCandidates) {
-            try {
-              const servicesResponse = await fetch(`${API_BASE_URL}/api/shipments/${encodeURIComponent(lookupId)}/services`, {
-                method: "GET",
-                headers: buildHeaders(),
-                cache: "no-store",
-              });
-              return extractServiceTasks(await parseResponse(servicesResponse));
-            } catch {
-              // Try the next shipment identifier.
-            }
-          }
-
-          return extractServiceTasks(shipmentRows[index]);
-        })
-      );
-      const rowsWithServices = enrichedShipmentRows.map((shipment, index) => {
-        const loadedServices = serviceResults[index]?.status === "fulfilled" ? serviceResults[index].value : [];
-        const serviceTasks = loadedServices.length ? loadedServices : extractServiceTasks(shipment);
-
-        return {
-          ...shipment,
-          services: serviceTasks,
-          serviceTasks,
-          service_tasks: serviceTasks,
-        };
-      });
-
-      const nextRows = rowsWithServices.map(normalizeShipment);
       setShipments(nextRows);
       setDashboard(dashboardData);
       pageMemory.remember({ rows: nextRows, dashboard: dashboardData });

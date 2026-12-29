@@ -1,5 +1,5 @@
 import { parseApiJson } from '../../utils/compactJson';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Layout from './adminlayout/Layout';
 import LoadingState from '../common/LoadingState';
 import FullPageLoader from '../common/FullPageLoader';
@@ -15,6 +15,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
+import { usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 
 const ACTION_DESCRIPTIONS = {
   'user.invited': 'Admin invited a new staff/client/admin',
@@ -495,6 +496,9 @@ const getSummaryValue = (payload, keys) => {
 };
 
 const AuditLog = () => {
+  const pageMemory = usePageMemory('admin-audit-log');
+  const remembered = pageMemory.remembered;
+  const namesUsedRef = useRef(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState('');
   const [entityTypeFilter, setEntityTypeFilter] = useState('All');
@@ -502,8 +506,8 @@ const AuditLog = () => {
   const [userFilter, setUserFilter] = useState('All');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [logs, setLogs] = useState([]);
-  const [totalLogs, setTotalLogs] = useState(0);
+  const [logs, setLogs] = useState(remembered?.logs || []);
+  const [totalLogs, setTotalLogs] = useState(remembered?.total || 0);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(50);
   const [users, setUsers] = useState([]);
@@ -578,9 +582,10 @@ const AuditLog = () => {
     loadUsers();
   }, []);
 
-  const loadAuditLogs = async (nextPage = page) => {
+  const loadAuditLogs = async (nextPage = page, { quiet = false } = {}) => {
+    const isNewest = pageMemory.startLoad();
     try {
-      setIsLoadingLogs(true);
+      setIsLoadingLogs(pageMemory.shouldShowLoader() && !quiet);
       setError('');
       const query = new URLSearchParams({
         page: String(nextPage),
@@ -600,21 +605,30 @@ const AuditLog = () => {
       });
       const payload = await parseResponse(response);
       const auditPayload = extractAuditPayload(payload);
-      setLogs(auditPayload.logs.map((log, index) => normalizeAuditLog(log, index, users)));
+      const nextLogs = auditPayload.logs.map((log, index) => normalizeAuditLog(log, index, users));
+      if (!isNewest()) return;
+      setLogs(nextLogs);
       setTotalLogs(auditPayload.total);
       setPage(auditPayload.page || nextPage);
       setLimit(auditPayload.limit || limit);
+      if (query.toString() === 'page=1&limit=50') pageMemory.remember({ logs: nextLogs, total: auditPayload.total });
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       setLogs([]);
       setTotalLogs(0);
     } finally {
-      setIsLoadingLogs(false);
+      if (isNewest()) setIsLoadingLogs(false);
     }
   };
 
+  useRefreshAfterPreload(pageMemory, () => loadAuditLogs());
+
   useEffect(() => {
-    loadAuditLogs(1);
+    // The list loads again once the user names arrive; that second load keeps the rows on screen.
+    const onlyNamesChanged = namesUsedRef.current !== null && namesUsedRef.current !== users;
+    namesUsedRef.current = users;
+    loadAuditLogs(1, { quiet: onlyNamesChanged });
   }, [userFilter, entityTypeFilter, actionFilter, entityIdFilter, dateFrom, dateTo, limit, users]);
 
   useEffect(() => {

@@ -174,3 +174,30 @@ export const saveSession = (session) => {
     localStorage.setItem(AUTH_STORAGE_KEY, serializedSession);
   }
 };
+
+const decodeBase64Url = (value = "") => {
+  try {
+    const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = `${base64}${"=".repeat((4 - (base64.length % 4)) % 4)}`;
+    return atob(padded);
+  } catch {
+    return "";
+  }
+};
+
+const getJwtExpiryMs = (token = "") => {
+  const parts = String(token || "").split(".");
+  if (parts.length < 2) return 0;
+
+  try {
+    const payload = JSON.parse(decodeBase64Url(parts[1]) || "{}");
+    return Number(payload?.exp || 0) * 1000;
+  } catch {
+    return 0;
+  }
+};
+
+export const isTokenExpired = (token = "") => {
+  const expiryMs = getJwtExpiryMs(token);
+  return expiryMs > 0 && expiryMs <= Date.now() + 30000;
+};

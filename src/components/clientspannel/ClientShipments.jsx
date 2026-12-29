@@ -70,7 +70,7 @@ import {
   getShipmentNoteAttachments,
   uploadShipmentNoteAttachment,
 } from '../../utils/shipmentNoteAttachments';
-import { usePageMemory } from '../../utils/pageMemory';
+import { usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 
 const DRAFT_CACHE_KEY = 'pickpackpro-shipment-drafts';
 const BOX_ALLOCATION_CACHE_KEY = 'pickpackpro-box-allocation-items-v1';
@@ -5099,7 +5099,7 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
   const fbaLoadRequestRef = useRef(0);
   const viewLoadRequestRef = useRef(0);
   const fbaUploadPanelRef = useRef(null);
-  const pageMemory = usePageMemory('client-shipments');
+  const pageMemory = usePageMemory(awaitingFbaOnly ? 'client-awaiting-fba' : 'client-shipments');
   const remembered = awaitingFbaOnly ? null : pageMemory.remembered;
   const [shipments, setShipments] = useState(() =>
     (() => {
@@ -5812,6 +5812,7 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
   };
 
   const loadShipments = async (pinnedShipments = [], { excludedKeys = [], page = currentPage } = {}) => {
+    const isNewest = pageMemory.startLoad();
     const sessionClientId = getClientIdFromSession();
     const recentStorageKey = getRecentClientShipmentsCacheKey(sessionClientId, awaitingFbaOnly);
     const requestedPinnedRows = (Array.isArray(pinnedShipments) ? pinnedShipments : [pinnedShipments])
@@ -5928,6 +5929,7 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
         return;
       }
 
+      if (!isNewest()) return;
       setShipments(mergedRows);
       const nextMeta = {
         total: Number(summaryPage.meta?.total || mergedRows.length || 0),
@@ -5941,6 +5943,7 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
       }
       writeCachedClientShipments(sessionClientId, awaitingFbaOnly, mergedRows);
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       setShipments((currentShipments) =>
         pinnedRows.length
@@ -5981,6 +5984,10 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
 
     return () => window.clearTimeout(searchTimer);
   }, [awaitingFbaOnly, searchQuery]);
+
+  useRefreshAfterPreload(pageMemory, () => {
+    if (!isCreateMode) loadShipments();
+  });
 
   useEffect(() => {
     if (awaitingFbaOnly) return;

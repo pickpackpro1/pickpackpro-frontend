@@ -8,7 +8,7 @@ import { getSession } from '../../utils/auth';
 import { Truck, Clock, Send, Search, Filter, Download, CheckCircle2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { API_MUTATION_EVENT_NAME } from '../../utils/toast';
-import { usePageMemory } from '../../utils/pageMemory';
+import { usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const DISPATCH_PAGE_SIZE = 10;
@@ -334,6 +334,7 @@ const Dispatch = () => {
   const navigate = useNavigate();
 
   const loadShipments = async ({ silent = false, page = currentPage } = {}) => {
+    const isNewest = pageMemory.startLoad();
     const pageToLoad = Math.max(1, Number(page) || 1);
 
     try {
@@ -360,6 +361,7 @@ const Dispatch = () => {
       const nextTotal = hasReportedTotal ? reportedTotal : ((pageToLoad - 1) * DISPATCH_PAGE_SIZE) + queueRows.length;
       const nextHasPage = hasReportedTotal ? pageToLoad < Math.ceil(reportedTotal / DISPATCH_PAGE_SIZE) : queueRows.length === DISPATCH_PAGE_SIZE;
       const nextRows = sortDispatchQueueRows(queueRows.map(normalizeDispatchQueueRow));
+      if (!isNewest()) return;
       setTotalShipments(nextTotal);
       setHasNextShipmentPage(nextHasPage);
       setDispatchCounts(queueData);
@@ -368,12 +370,15 @@ const Dispatch = () => {
         pageMemory.remember({ rows: nextRows, total: nextTotal, hasNext: nextHasPage, counts: queueData });
       }
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       if (!silent) setShipments([]);
     } finally {
       if (!silent) setIsLoading(false);
     }
   };
+
+  useRefreshAfterPreload(pageMemory, () => loadShipments());
 
   useEffect(() => {
     setCurrentPage(1);

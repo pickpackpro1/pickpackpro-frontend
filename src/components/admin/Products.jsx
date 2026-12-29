@@ -31,7 +31,7 @@ import {
   getProductWeightValue,
   getProductBarcode,
 } from '../../utils/productFields';
-import { usePageMemory } from '../../utils/pageMemory';
+import { usePageMemory, useRefreshAfterPreload } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const PRODUCTS_PER_PAGE = 25;
@@ -521,6 +521,7 @@ const Products = () => {
   };
 
   const loadProducts = async () => {
+    const isNewest = pageMemory.startLoad();
     try {
       setIsLoading(pageMemory.shouldShowLoader());
       setError('');
@@ -550,6 +551,7 @@ const Products = () => {
       );
       const payload = await parseResponse(response);
       const productRows = extractProducts(payload).map(normalizeProduct);
+      if (!isNewest()) return;
       setProducts(productRows);
       const nextMeta = extractProductPagination(payload, productRows);
       setProductListMeta(nextMeta);
@@ -557,6 +559,7 @@ const Products = () => {
         pageMemory.remember({ rows: productRows, meta: nextMeta });
       }
     } catch (requestError) {
+      if (!isNewest()) return;
       setError(requestError.message);
       setProducts([]);
       setProductListMeta({
@@ -566,9 +569,11 @@ const Products = () => {
         totalPages: 1,
       });
     } finally {
-      setIsLoading(false);
+      if (isNewest()) setIsLoading(false);
     }
   };
+
+  useRefreshAfterPreload(pageMemory, () => loadProducts());
 
   useEffect(() => {
     loadProducts();

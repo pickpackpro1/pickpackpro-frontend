@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import FullPageLoader from "./components/common/FullPageLoader";
 import ToastHost from "./components/common/ToastHost";
 import { AUTH_REQUIRED_EVENT_NAME } from "./utils/apiAuth";
-import { clearSession, getAuthToken, getDashboardPath, getRefreshToken, getSession, saveSession } from "./utils/auth";
+import { clearSession, getAuthToken, getDashboardPath, getRefreshToken, getSession, isTokenExpired, saveSession } from "./utils/auth";
 
 const CHUNK_RELOAD_STORAGE_KEY = "pickpackpro-chunk-reload-v1";
 
@@ -119,33 +119,6 @@ const isNetworkAuthError = (error) =>
   String(error?.message || "").toLowerCase().includes("network");
 
 const isTemporaryBackendFailure = (status) => [502, 503, 504].includes(Number(status));
-
-const decodeBase64Url = (value = "") => {
-  try {
-    const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
-    const padded = `${base64}${"=".repeat((4 - (base64.length % 4)) % 4)}`;
-    return atob(padded);
-  } catch {
-    return "";
-  }
-};
-
-const getJwtExpiryMs = (token = "") => {
-  const parts = String(token || "").split(".");
-  if (parts.length < 2) return 0;
-
-  try {
-    const payload = JSON.parse(decodeBase64Url(parts[1]) || "{}");
-    return Number(payload?.exp || 0) * 1000;
-  } catch {
-    return 0;
-  }
-};
-
-const isTokenExpired = (token = "") => {
-  const expiryMs = getJwtExpiryMs(token);
-  return expiryMs > 0 && expiryMs <= Date.now() + 30000;
-};
 
 const shouldClearSessionForAuthError = (error) =>
   Number(error?.status) === 401;
