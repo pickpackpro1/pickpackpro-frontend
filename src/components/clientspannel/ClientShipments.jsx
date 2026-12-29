@@ -4188,9 +4188,7 @@ const getBoxFbaLabelFile = (box = {}, files = [], allBoxes = [], boxIndex = 0, s
   const boxLookupIds = getBoxLookupIds(box);
   const labelFileId = String(getBoxFbaLabelFileId(box) || '').trim();
   const directFiles = getBoxInlineFiles(box);
-  const allFiles = mergeFileLists(directFiles, extractList(files, ['files'])).filter((file) =>
-    fileMatchesShipmentContext(file, shipmentContext, box)
-  );
+  const allFiles = mergeFileLists(directFiles, extractList(files, ['files']));
   const sameBoxFile = (file = {}) => {
     const entityId = String(getFileEntityId(file) || '').trim();
     return Boolean(
@@ -4208,6 +4206,7 @@ const getBoxFbaLabelFile = (box = {}, files = [], allBoxes = [], boxIndex = 0, s
 
       return sameLabelFile || (sameBox && isFbaBoxLabelFile(file));
     })
+    .filter((file) => fileMatchesShipmentContext(file, shipmentContext, box))
     .sort((firstFile, secondFile) => {
       const firstRecordId = String(getFileRecordId(firstFile) || '').trim();
       const secondRecordId = String(getFileRecordId(secondFile) || '').trim();
@@ -7585,6 +7584,7 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
       }));
     });
 
+  const getLineItemsForShipment = cacheByRow((shipment) => getLineItems(shipment));
   const getBoxContentRows = (box = {}, shipment = {}, boxIndex = -1) => {
     const getContentLineItemId = (content = {}) =>
       firstPresent(
@@ -7691,7 +7691,7 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
         box?.meta?.units
       );
     const contents = getBoxItems(box);
-    const shipmentItems = getLineItems(shipment);
+    const shipmentItems = getLineItemsForShipment(shipment);
     const boxDirectSku = getBoxDirectSku();
     const directBoxQuantity = getBoxDirectQuantity();
     const boxLineItemId = firstPresent(box?.shipmentItemId, box?.shipment_item_id, box?.lineItemId, box?.line_item_id, box?.itemId, box?.item_id);
@@ -8000,16 +8000,19 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
     }, 0);
   };
 
-  const renderShipmentBoxCard = (box, index, lineItem = null) => {
+  const getBoxCardLabelFile = cacheByRow((box, index) => {
     const boxId = getBoxItemsLookupId(box);
     const mappedFbaLabelFile = boxId ? fbaLabelFilesMap[boxId] : null;
-    const rawFbaLabelFile = getBoxFbaLabelFile(
+    return getBoxFbaLabelFile(
       box,
       mergeFileLists(mappedFbaLabelFile ? [mappedFbaLabelFile] : [], trackFiles),
       trackBoxes,
       index,
       selectedShipment
     );
+  });
+  const renderShipmentBoxCard = (box, index, lineItem = null) => {
+    const rawFbaLabelFile = getBoxCardLabelFile(box, index);
     const fbaLabelFile = rawFbaLabelFile || null;
     const fbaLabelUrl = getFileUrlCandidates(fbaLabelFile)[0] || resolveFileUrl(getFileUrl(fbaLabelFile));
     const fbaLabelImage = fbaLabelFile && fbaLabelUrl && isImageFile(fbaLabelFile);
