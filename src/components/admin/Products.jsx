@@ -31,6 +31,7 @@ import {
   getProductWeightValue,
   getProductBarcode,
 } from '../../utils/productFields';
+import { usePageMemory } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const PRODUCTS_PER_PAGE = 25;
@@ -457,7 +458,9 @@ const notifyProductCatalogUpdated = () => {
 };
 
 const Products = () => {
-  const [products, setProducts] = useState([]);
+  const pageMemory = usePageMemory('admin-products');
+  const remembered = pageMemory.remembered;
+  const [products, setProducts] = useState(remembered?.rows || []);
   const [clients, setClients] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
@@ -468,7 +471,7 @@ const Products = () => {
   const [formClientSearch, setFormClientSearch] = useState('');
   const [isFormClientOpen, setIsFormClientOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [productListMeta, setProductListMeta] = useState({
+  const [productListMeta, setProductListMeta] = useState(remembered?.meta || {
     total: 0,
     page: 1,
     limit: PRODUCTS_PER_PAGE,
@@ -519,7 +522,7 @@ const Products = () => {
 
   const loadProducts = async () => {
     try {
-      setIsLoading(true);
+      setIsLoading(pageMemory.shouldShowLoader());
       setError('');
       const query = new URLSearchParams({
         page: String(currentPage),
@@ -548,7 +551,11 @@ const Products = () => {
       const payload = await parseResponse(response);
       const productRows = extractProducts(payload).map(normalizeProduct);
       setProducts(productRows);
-      setProductListMeta(extractProductPagination(payload, productRows));
+      const nextMeta = extractProductPagination(payload, productRows);
+      setProductListMeta(nextMeta);
+      if (currentPage === 1 && !trimmedSearch && !clientFilter.trim() && (statusFilter || 'all') === 'all') {
+        pageMemory.remember({ rows: productRows, meta: nextMeta });
+      }
     } catch (requestError) {
       setError(requestError.message);
       setProducts([]);

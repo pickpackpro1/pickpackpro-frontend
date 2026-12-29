@@ -83,6 +83,7 @@ import {
   getShipmentNoteAttachments,
   uploadShipmentNoteAttachment,
 } from '../../utils/shipmentNoteAttachments';
+import { usePageMemory } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const BACKEND_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://pickpackpro-backend.vercel.app';
@@ -3606,8 +3607,10 @@ const getBlockingInvoiceStatus = (invoice = {}) =>
 
 const Shipments = () => {
   const draftCacheRef = useRef(readDraftCache());
+  const pageMemory = usePageMemory('admin-shipments');
+  const remembered = pageMemory.remembered;
   const [shipments, setShipments] = useState(() =>
-    mergeShipmentRows(readRecentShipmentRows(ADMIN_RECENT_SHIPMENTS_CACHE_KEY))
+    mergeShipmentRows(readRecentShipmentRows(ADMIN_RECENT_SHIPMENTS_CACHE_KEY), remembered?.rows || [])
   );
   const [clients, setClients] = useState([]);
   const [staffMembers, setStaffMembers] = useState([]);
@@ -3616,7 +3619,7 @@ const Shipments = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [clientFilter, setClientFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [shipmentListMeta, setShipmentListMeta] = useState({
+  const [shipmentListMeta, setShipmentListMeta] = useState(remembered?.meta || {
     total: 0,
     page: 1,
     limit: SHIPMENTS_PER_PAGE,
@@ -3927,7 +3930,7 @@ const Shipments = () => {
     const pinnedRows = mergeShipmentRows(recentShipmentRowsRef.current, storedRecentRows, requestedPinnedRows);
 
     try {
-      setIsLoading(true);
+      setIsLoading(pageMemory.shouldShowLoader());
       setError('');
       let shipmentRows = [];
       let nextMeta = {
@@ -3992,6 +3995,9 @@ const Shipments = () => {
       const visiblePinnedRows = page === 1 ? pinnedRows.filter((shipment) => !isExcludedShipment(shipment)) : [];
       setShipments(mergeShipmentRows(visiblePinnedRows, normalizedRows));
       setShipmentListMeta(nextMeta);
+      if (page === 1 && !debouncedSearchTerm.trim() && statusFilter === 'all' && !clientFilter.trim()) {
+        pageMemory.remember({ rows: normalizedRows, meta: nextMeta });
+      }
     } catch (requestError) {
       setError(requestError.message);
       showToast('error', requestError.message || 'Failed to load shipments.');

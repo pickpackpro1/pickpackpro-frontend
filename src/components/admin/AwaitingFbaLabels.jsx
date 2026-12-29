@@ -12,6 +12,7 @@ import {
   normalizeShipment as normalizeMappedShipment,
   normalizeShipmentList as normalizeMappedShipmentList,
 } from '../../utils/shipmentMapper';
+import { rememberPage, usePageMemory } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const BACKEND_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://pickpackpro-backend.vercel.app';
@@ -2436,22 +2437,23 @@ const mergeAwaitingFbaClientOptions = (...optionGroups) => {
 };
 
 const AwaitingFbaLabels = () => {
-  const [rows, setRows] = useState([]);
-  const [filesByBox, setFilesByBox] = useState({});
-  const [clientOptions, setClientOptions] = useState([]);
+  const { remembered } = usePageMemory('admin-awaiting-fba');
+  const [rows, setRows] = useState(remembered?.rows || []);
+  const [filesByBox, setFilesByBox] = useState(remembered?.filesByBox || {});
+  const [clientOptions, setClientOptions] = useState(remembered?.clientOptions || []);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [clientFilter, setClientFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
-  const [listMeta, setListMeta] = useState({
+  const [listMeta, setListMeta] = useState(remembered?.meta || {
     total: 0,
     page: 1,
     limit: AWAITING_FBA_PAGE_SIZE,
     pendingBoxCount: 0,
   });
   const [isLoading, setIsLoading] = useState(false);
-  const [hasLoaded, setHasLoaded] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(Boolean(remembered));
   const [uploadingKey, setUploadingKey] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -2529,12 +2531,24 @@ const AwaitingFbaLabels = () => {
 
       setFilesByBox(awaitingPayload.filesByBox || {});
       setRows(awaitingPayload.rows || []);
-      setListMeta({
+      const nextMeta = {
         total: awaitingPayload.total,
         page: awaitingPayload.page,
         limit: awaitingPayload.limit,
         pendingBoxCount: awaitingPayload.pendingBoxCount,
-      });
+      };
+      setListMeta(nextMeta);
+      if (currentPage === 1 && !debouncedSearchQuery && clientFilter === 'all' && statusFilter === 'all') {
+        rememberPage('admin-awaiting-fba', {
+          rows: awaitingPayload.rows || [],
+          filesByBox: awaitingPayload.filesByBox || {},
+          clientOptions: mergeAwaitingFbaClientOptions(
+            [],
+            (awaitingPayload.rows || []).map((row) => getAwaitingFbaClientOption(row.shipment))
+          ),
+          meta: nextMeta,
+        });
+      }
       setClientOptions((currentOptions) =>
         mergeAwaitingFbaClientOptions(
           currentOptions,

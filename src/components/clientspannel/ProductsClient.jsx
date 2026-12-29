@@ -31,6 +31,7 @@ import {
   getProductWeightValue,
 } from '../../utils/productFields';
 import { API_MUTATION_EVENT_NAME } from '../../utils/toast';
+import { usePageMemory } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const PRODUCTS_PER_PAGE = 25;
@@ -289,12 +290,14 @@ const uploadProductDefaultFnskuLabel = async ({ productId, file, buildHeaders, p
 };
 
 const ProductsClient = () => {
-  const [products, setProducts] = useState([]);
+  const pageMemory = usePageMemory('clientspannel-productsclient');
+  const remembered = pageMemory.remembered;
+  const [products, setProducts] = useState(remembered?.rows || []);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
-  const [productListMeta, setProductListMeta] = useState({
+  const [productListMeta, setProductListMeta] = useState(remembered?.meta || {
     total: 0,
     page: 1,
     limit: PRODUCTS_PER_PAGE,
@@ -322,7 +325,7 @@ const ProductsClient = () => {
 
   const loadProducts = async () => {
     try {
-      setIsLoading(true);
+      setIsLoading(pageMemory.shouldShowLoader());
       setError('');
       const query = new URLSearchParams({
         page: String(currentPage),
@@ -343,7 +346,11 @@ const ProductsClient = () => {
       const payload = await parseResponse(response);
       const productRows = extractProducts(payload).map(normalizeProduct);
       setProducts(productRows);
-      setProductListMeta(extractProductPagination(payload, productRows));
+      const nextMeta = extractProductPagination(payload, productRows);
+      setProductListMeta(nextMeta);
+      if (currentPage === 1 && !trimmedSearch && (statusFilter || 'all') === 'all') {
+        pageMemory.remember({ rows: productRows, meta: nextMeta });
+      }
     } catch (requestError) {
       setError(requestError.message);
       setProducts([]);

@@ -68,6 +68,7 @@ import {
   getShipmentNoteAttachments,
   uploadShipmentNoteAttachment,
 } from '../../utils/shipmentNoteAttachments';
+import { usePageMemory } from '../../utils/pageMemory';
 
 const DRAFT_CACHE_KEY = 'pickpackpro-shipment-drafts';
 const BOX_ALLOCATION_CACHE_KEY = 'pickpackpro-box-allocation-items-v1';
@@ -5097,10 +5098,13 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
   const fbaLoadRequestRef = useRef(0);
   const viewLoadRequestRef = useRef(0);
   const fbaUploadPanelRef = useRef(null);
+  const pageMemory = usePageMemory('client-shipments');
+  const remembered = awaitingFbaOnly ? null : pageMemory.remembered;
   const [shipments, setShipments] = useState(() =>
     (() => {
       const sessionClientId = getClientIdFromSession();
       return mergeShipmentLists(
+        remembered?.rows || [],
         readCachedClientShipments(sessionClientId, awaitingFbaOnly),
         readRecentShipmentRows(getRecentClientShipmentsCacheKey(sessionClientId, awaitingFbaOnly))
       );
@@ -5115,7 +5119,7 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
   const [debouncedShipmentSearchQuery, setDebouncedShipmentSearchQuery] = useState('');
   const [debouncedAwaitingFbaSearchQuery, setDebouncedAwaitingFbaSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [shipmentListMeta, setShipmentListMeta] = useState({
+  const [shipmentListMeta, setShipmentListMeta] = useState(remembered?.meta || {
     total: 0,
     page: 1,
     limit: SHIPMENTS_PER_PAGE,
@@ -5924,12 +5928,16 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
       }
 
       setShipments(mergedRows);
-      setShipmentListMeta({
+      const nextMeta = {
         total: Number(summaryPage.meta?.total || mergedRows.length || 0),
         page: Number(summaryPage.meta?.page || page || 1) || 1,
         limit: Number(summaryPage.meta?.limit || SHIPMENTS_PER_PAGE) || SHIPMENTS_PER_PAGE,
         totalPages: Number(summaryPage.meta?.totalPages || 1) || 1,
-      });
+      };
+      setShipmentListMeta(nextMeta);
+      if (page === 1 && !Object.keys(queryParams).length) {
+        pageMemory.remember({ rows: sortShipmentsForList(loadedRows), meta: nextMeta });
+      }
       writeCachedClientShipments(sessionClientId, awaitingFbaOnly, mergedRows);
     } catch (requestError) {
       setError(requestError.message);

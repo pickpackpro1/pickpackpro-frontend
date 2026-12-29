@@ -13,6 +13,7 @@ import {
   Filter,
 } from 'lucide-react';
 import { getSession } from '../../utils/auth';
+import { usePageMemory } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 
@@ -204,13 +205,15 @@ const getStaffUnitRowsFromShipments = (shipments = []) => {
 const Dashboard = () => {
   const navigate = useNavigate();
   const [arrivalsFilter, setArrivalsFilter] = useState('today');
-  const [dashboardData, setDashboardData] = useState(null);
+  const pageMemory = usePageMemory('admin-dashboard');
+  const remembered = pageMemory.remembered;
+  const [dashboardData, setDashboardData] = useState(remembered?.dashboard || null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
   const loadDashboard = async (selectedFilter = arrivalsFilter) => {
     try {
-      setIsLoading(true);
+      setIsLoading(pageMemory.shouldShowLoader());
       setError('');
       const query = new URLSearchParams();
 
@@ -234,6 +237,7 @@ const Dashboard = () => {
 
       const dashboardPayload = extractDashboardData(dashboardResult.value);
       setDashboardData({ ...dashboardPayload });
+      if (selectedFilter === 'today') pageMemory.remember({ dashboard: dashboardPayload });
     } catch (requestError) {
       setError(requestError.message);
       setDashboardData(null);

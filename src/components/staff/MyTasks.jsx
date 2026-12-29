@@ -7,6 +7,7 @@ import LoadingState from "../common/LoadingState";
 import FullPageLoader from "../common/FullPageLoader";
 import { getSession } from "../../utils/auth";
 import { fetchShipmentServicesBatch, getBatchServicesForShipment, isUuidValue } from "../../utils/shipmentServicesBatch";
+import { usePageMemory } from "../../utils/pageMemory";
 
 const API_BASE_URL = '';
 
@@ -611,8 +612,10 @@ const getStatusStyle = (status = "") => {
 
 const MyTasks = () => {
   const navigate = useNavigate();
-  const [shipments, setShipments] = useState([]);
-  const [dashboard, setDashboard] = useState(null);
+  const pageMemory = usePageMemory("staff-tasks");
+  const remembered = pageMemory.remembered;
+  const [shipments, setShipments] = useState(remembered?.rows || []);
+  const [dashboard, setDashboard] = useState(remembered?.dashboard || null);
   const [timeEntries, setTimeEntries] = useState([]);
   const [isCheckedIn, setIsCheckedIn] = useState(false);
   const [activeTimeEntry, setActiveTimeEntry] = useState(null);
@@ -645,7 +648,7 @@ const MyTasks = () => {
 
   const loadData = async () => {
     try {
-      setIsLoading(true);
+      setIsLoading(pageMemory.shouldShowLoader());
       setError("");
       const [shipmentsResponse, dashboardResponse, statusResponse, entriesResponse] = await Promise.all([
         fetch(`${API_BASE_URL}/api/shipments?page=1&limit=3&view=light`, { method: "GET", headers: buildHeaders() }),
@@ -771,8 +774,10 @@ const MyTasks = () => {
         };
       });
 
-      setShipments(rowsWithServices.map(normalizeShipment));
+      const nextRows = rowsWithServices.map(normalizeShipment);
+      setShipments(nextRows);
       setDashboard(dashboardData);
+      pageMemory.remember({ rows: nextRows, dashboard: dashboardData });
       const attendanceState = buildAttendanceState(statusPayload, {
         data: {
           entries: [

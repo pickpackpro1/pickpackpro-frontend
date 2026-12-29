@@ -5,6 +5,7 @@ import Layout from './adminlayout/Layout';
 import LoadingState from '../common/LoadingState';
 import FullPageLoader from '../common/FullPageLoader';
 import { getSession } from '../../utils/auth';
+import { usePageMemory } from '../../utils/pageMemory';
 import {
   Search,
   Plus,
@@ -458,7 +459,9 @@ const currencyFormatter = new Intl.NumberFormat('en-GB', {
 
 const Clients = () => {
   const navigate = useNavigate();
-  const [clients, setClients] = useState([]);
+  const pageMemory = usePageMemory('admin-clients');
+  const remembered = pageMemory.remembered;
+  const [clients, setClients] = useState(remembered?.rows || []);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedClient, setSelectedClient] = useState(null);
@@ -477,7 +480,7 @@ const Clients = () => {
   const [error, setError] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
-  const [clientListMeta, setClientListMeta] = useState({
+  const [clientListMeta, setClientListMeta] = useState(remembered?.meta || {
     total: 0,
     page: 1,
     limit: 10,
@@ -487,7 +490,7 @@ const Clients = () => {
 
   const loadClients = async () => {
     try {
-      setIsLoading(true);
+      setIsLoading(pageMemory.shouldShowLoader());
       setError('');
 
       const query = new URLSearchParams({
@@ -510,12 +513,16 @@ const Clients = () => {
       const total = Number(source.total || rows.length || 0);
       const limit = Number(source.limit || pageSize) || pageSize;
       setClients(rows);
-      setClientListMeta({
+      const nextMeta = {
         total,
         page: Number(source.page || currentPage || 1) || 1,
         limit,
         totalPages: Number(source.totalPages || source.total_pages || Math.ceil(total / limit)) || 1,
-      });
+      };
+      setClientListMeta(nextMeta);
+      if (currentPage === 1 && !debouncedSearchTerm.trim() && tierFilter === 'all' && statusFilter === 'all') {
+        pageMemory.remember({ rows, meta: nextMeta });
+      }
     } catch (requestError) {
       setError(requestError.message);
       setClients([]);

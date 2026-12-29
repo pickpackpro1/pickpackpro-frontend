@@ -6,6 +6,7 @@ import LoadingState from '../common/LoadingState';
 import FullPageLoader from '../common/FullPageLoader';
 import { getSession } from '../../utils/auth';
 import { getServiceDisplayName, getServiceKey, normalizeServiceList } from '../../utils/serviceCatalog';
+import { usePageMemory } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 
@@ -174,14 +175,16 @@ const getServiceBreakdownFromShipments = (shipments = []) => {
 const extractDashboardPayload = (payload) => payload?.data || payload?.dashboard || payload || {};
 
 const ClientDashboard = () => {
-  const [dashboard, setDashboard] = useState(null);
+  const pageMemory = usePageMemory('client-dashboard');
+  const remembered = pageMemory.remembered;
+  const [dashboard, setDashboard] = useState(remembered?.dashboard || null);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
     const loadDashboard = async () => {
       try {
-        setIsLoading(true);
+        setIsLoading(pageMemory.shouldShowLoader());
         setError('');
         const query = new URLSearchParams({ view: 'light' });
 
@@ -215,7 +218,7 @@ const ClientDashboard = () => {
           throw dashboardResult.reason;
         }
 
-        setDashboard({
+        const nextDashboard = {
           ...dashboardPayload,
           shipments: firstNonEmptyRows(
             extractRows(dashboardPayload, ['shipments', 'activeShipments', 'active_shipments']),
@@ -225,7 +228,9 @@ const ClientDashboard = () => {
             extractRows(dashboardPayload, ['recentInvoices', 'invoices']),
             invoiceRows
           ),
-        });
+        };
+        setDashboard(nextDashboard);
+        pageMemory.remember({ dashboard: nextDashboard });
       } catch (requestError) {
         setError(requestError.message);
         setDashboard(null);

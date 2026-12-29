@@ -7,6 +7,7 @@ import { AlertCircle, Crown, Download, FileText, RefreshCw, Search, TrendingUp, 
 import { getSession } from '../../utils/auth';
 import { getClientIdFromSources, getClientTierFromSources } from '../../utils/clientTier';
 import { getServiceDisplayName, getServiceKey, isKnownServiceCode } from '../../utils/serviceCatalog';
+import { usePageMemory } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const BACKEND_API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'https://pickpackpro-backend.vercel.app').replace(/\/+$/, '');
@@ -729,7 +730,9 @@ const enrichInvoicesWithSourceReferences = async (invoiceRows = []) => {
 };
 
 const InvoicesClient = () => {
-  const [invoices, setInvoices] = useState([]);
+  const pageMemory = usePageMemory('client-invoices');
+  const remembered = pageMemory.remembered;
+  const [invoices, setInvoices] = useState(remembered?.rows || []);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -740,7 +743,7 @@ const InvoicesClient = () => {
   const [invoiceSearchTerm, setInvoiceSearchTerm] = useState('');
   const [debouncedInvoiceSearchTerm, setDebouncedInvoiceSearchTerm] = useState('');
   const [invoicePage, setInvoicePage] = useState(1);
-  const [invoiceListMeta, setInvoiceListMeta] = useState({
+  const [invoiceListMeta, setInvoiceListMeta] = useState(remembered?.meta || {
     total: 0,
     page: 1,
     limit: CLIENT_INVOICES_PAGE_SIZE,
@@ -753,7 +756,7 @@ const InvoicesClient = () => {
 
   const loadInvoices = async () => {
     try {
-      setIsLoading(true);
+      setIsLoading(pageMemory.shouldShowLoader());
       setError('');
       const query = new URLSearchParams({
         page: String(invoicePage),
@@ -775,12 +778,16 @@ const InvoicesClient = () => {
       const total = Number(source.total || normalizedInvoices.length || 0);
       const limit = Number(source.limit || CLIENT_INVOICES_PAGE_SIZE) || CLIENT_INVOICES_PAGE_SIZE;
       setInvoices(normalizedInvoices);
-      setInvoiceListMeta({
+      const nextMeta = {
         total,
         page: Number(source.page || invoicePage || 1) || 1,
         limit,
         totalPages: Number(source.totalPages || source.total_pages || Math.ceil(total / limit)) || 1,
-      });
+      };
+      setInvoiceListMeta(nextMeta);
+      if (invoicePage === 1 && !debouncedInvoiceSearchTerm.trim() && invoiceCategory === INVOICE_CATEGORY_DISPATCH) {
+        pageMemory.remember({ rows: normalizedInvoices, meta: nextMeta });
+      }
     } catch (requestError) {
       setError(requestError.message);
       setInvoices([]);

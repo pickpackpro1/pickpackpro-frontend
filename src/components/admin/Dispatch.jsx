@@ -8,6 +8,7 @@ import { getSession } from '../../utils/auth';
 import { Truck, Clock, Send, Search, Filter, Download, CheckCircle2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { API_MUTATION_EVENT_NAME } from '../../utils/toast';
+import { usePageMemory } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const DISPATCH_PAGE_SIZE = 10;
@@ -314,7 +315,9 @@ const FILTER_OPTIONS = [
 ];
 
 const Dispatch = () => {
-  const [shipments, setShipments] = useState([]);
+  const pageMemory = usePageMemory('admin-dispatch');
+  const remembered = pageMemory.remembered;
+  const [shipments, setShipments] = useState(remembered?.rows || []);
   const [searchTerm, setSearchTerm] = useState('');
   const [dispatchFilter, setDispatchFilter] = useState('all');
   const [isLoading, setIsLoading] = useState(false);
@@ -325,16 +328,16 @@ const Dispatch = () => {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalShipments, setTotalShipments] = useState(0);
-  const [hasNextShipmentPage, setHasNextShipmentPage] = useState(false);
-  const [dispatchCounts, setDispatchCounts] = useState({});
+  const [totalShipments, setTotalShipments] = useState(remembered?.total || 0);
+  const [hasNextShipmentPage, setHasNextShipmentPage] = useState(Boolean(remembered?.hasNext));
+  const [dispatchCounts, setDispatchCounts] = useState(remembered?.counts || {});
   const navigate = useNavigate();
 
   const loadShipments = async ({ silent = false, page = currentPage } = {}) => {
     const pageToLoad = Math.max(1, Number(page) || 1);
 
     try {
-      if (!silent) setIsLoading(true);
+      if (!silent) setIsLoading(pageMemory.shouldShowLoader());
       setError('');
       const query = new URLSearchParams({
         page: String(pageToLoad),
@@ -354,10 +357,16 @@ const Dispatch = () => {
       const queueRows = extractDispatchQueueRows(payload);
       const reportedTotal = getShipmentListTotal(payload, queueRows.length);
       const hasReportedTotal = reportedTotal > 0;
-      setTotalShipments(hasReportedTotal ? reportedTotal : ((pageToLoad - 1) * DISPATCH_PAGE_SIZE) + queueRows.length);
-      setHasNextShipmentPage(hasReportedTotal ? pageToLoad < Math.ceil(reportedTotal / DISPATCH_PAGE_SIZE) : queueRows.length === DISPATCH_PAGE_SIZE);
+      const nextTotal = hasReportedTotal ? reportedTotal : ((pageToLoad - 1) * DISPATCH_PAGE_SIZE) + queueRows.length;
+      const nextHasPage = hasReportedTotal ? pageToLoad < Math.ceil(reportedTotal / DISPATCH_PAGE_SIZE) : queueRows.length === DISPATCH_PAGE_SIZE;
+      const nextRows = sortDispatchQueueRows(queueRows.map(normalizeDispatchQueueRow));
+      setTotalShipments(nextTotal);
+      setHasNextShipmentPage(nextHasPage);
       setDispatchCounts(queueData);
-      setShipments(sortDispatchQueueRows(queueRows.map(normalizeDispatchQueueRow)));
+      setShipments(nextRows);
+      if (pageToLoad === 1 && !trimmedSearch && dispatchFilter === 'all') {
+        pageMemory.remember({ rows: nextRows, total: nextTotal, hasNext: nextHasPage, counts: queueData });
+      }
     } catch (requestError) {
       setError(requestError.message);
       if (!silent) setShipments([]);

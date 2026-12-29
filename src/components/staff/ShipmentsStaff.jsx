@@ -53,6 +53,7 @@ import {
   normalizeServiceCode,
 } from "../../utils/serviceCatalog";
 import { fetchBoxItemsBatch, getBatchItemsForBox } from "../../utils/boxItemsBatch";
+import { usePageMemory } from "../../utils/pageMemory";
 import GlobalScanButton from "../common/GlobalScanButton";
 
 const API_BASE_URL = '';
@@ -4399,9 +4400,11 @@ const ShipmentsStaff = () => {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
-  const [shipments, setShipments] = useState([]);
+  const pageMemory = usePageMemory("staff-shipments");
+  const remembered = pageMemory.remembered;
+  const [shipments, setShipments] = useState(remembered?.rows || []);
   const [currentPage, setCurrentPage] = useState(1);
-  const [shipmentListMeta, setShipmentListMeta] = useState({
+  const [shipmentListMeta, setShipmentListMeta] = useState(remembered?.meta || {
     total: 0,
     page: 1,
     limit: STAFF_SHIPMENTS_PAGE_SIZE,
@@ -4508,7 +4511,7 @@ const ShipmentsStaff = () => {
 
   const loadShipments = async ({ page = currentPage } = {}) => {
     try {
-      setIsLoading(true);
+      setIsLoading(pageMemory.shouldShowLoader());
       setError("");
       let shipmentRows = [];
       let nextMeta = {
@@ -4565,6 +4568,9 @@ const ShipmentsStaff = () => {
         setShipments(normalizedRows);
       }
       setShipmentListMeta(nextMeta);
+      if (page === 1 && !debouncedSearchTerm.trim()) {
+        pageMemory.remember({ rows: shipmentRows.map(normalizeShipment), meta: nextMeta });
+      }
     } catch (requestError) {
       setError(requestError.message);
       setShipments([]);

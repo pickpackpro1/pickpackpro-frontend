@@ -8,6 +8,7 @@ import { getSession } from '../../utils/auth';
 import { API_MUTATION_EVENT_NAME } from '../../utils/toast';
 import { FileText, CheckCircle, AlertCircle, Download, Eye, RefreshCw, X, Send, Plus, Pencil, Trash2, Search } from 'lucide-react';
 import { getServiceDisplayName, getServiceKey, isKnownServiceCode } from '../../utils/serviceCatalog';
+import { usePageMemory } from '../../utils/pageMemory';
 
 const API_BASE_URL = '';
 const BILLING_PAGE_SIZE = 20;
@@ -1181,7 +1182,9 @@ const fetchSubShipmentReference = async (subShipmentId = '', shipmentId = '', ca
 const Billing = () => {
   const location = useLocation();
   const [selectedInvoice, setSelectedInvoice] = useState(null);
-  const [dispatchInvoices, setDispatchInvoices] = useState([]);
+  const pageMemory = usePageMemory('admin-billing');
+  const remembered = pageMemory.remembered;
+  const [dispatchInvoices, setDispatchInvoices] = useState(remembered?.rows || []);
   const [clientInvoices, setClientInvoices] = useState([]);
   const [clients, setClients] = useState([]);
   const [companyBillingDetails, setCompanyBillingDetails] = useState(DEFAULT_COMPANY_BILLING_DETAILS);
@@ -1213,7 +1216,7 @@ const Billing = () => {
     [INVOICE_CATEGORY_CLIENT]: 'all',
   });
   const [invoiceListMetas, setInvoiceListMetas] = useState({
-    [INVOICE_CATEGORY_DISPATCH]: createInvoiceListMeta(),
+    [INVOICE_CATEGORY_DISPATCH]: remembered?.meta || createInvoiceListMeta(),
     [INVOICE_CATEGORY_CLIENT]: createInvoiceListMeta(),
   });
   const [invoiceLoading, setInvoiceLoading] = useState({
@@ -1314,7 +1317,8 @@ const Billing = () => {
     const currentStatusFilter = String(invoiceStatusFilters[category] || 'all').trim() || 'all';
 
     try {
-      setInvoiceLoading((currentLoading) => ({ ...currentLoading, [category]: true }));
+      const shouldShowLoader = pageMemory.shouldShowLoader() || category !== INVOICE_CATEGORY_DISPATCH;
+      setInvoiceLoading((currentLoading) => ({ ...currentLoading, [category]: shouldShowLoader }));
       setError('');
       const query = new URLSearchParams({
         page: String(currentPage),
@@ -1338,15 +1342,16 @@ const Billing = () => {
       const source = payload?.data && typeof payload.data === 'object' ? payload.data : payload || {};
       const total = Number(source.total || normalizedInvoices.length || 0);
       const limit = Number(source.limit || BILLING_PAGE_SIZE) || BILLING_PAGE_SIZE;
-      setInvoiceListMetas((currentMetas) => ({
-        ...currentMetas,
-        [category]: {
-          total,
-          page: Number(source.page || currentPage || 1) || 1,
-          limit,
-          totalPages: Number(source.totalPages || source.total_pages || Math.ceil(total / limit)) || 1,
-        },
-      }));
+      const nextMeta = {
+        total,
+        page: Number(source.page || currentPage || 1) || 1,
+        limit,
+        totalPages: Number(source.totalPages || source.total_pages || Math.ceil(total / limit)) || 1,
+      };
+      setInvoiceListMetas((currentMetas) => ({ ...currentMetas, [category]: nextMeta }));
+      if (category === INVOICE_CATEGORY_DISPATCH && currentPage === 1 && !currentSearchTerm && currentStatusFilter === 'all') {
+        pageMemory.remember({ rows: normalizedInvoices, meta: nextMeta });
+      }
     } catch (requestError) {
       setError(requestError.message);
       setInvoicesForCategory(category, []);

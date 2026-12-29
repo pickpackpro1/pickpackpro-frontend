@@ -20,6 +20,7 @@ import {
   hasReceivingShipmentDiscrepancy,
   isReceivingComplete,
 } from '../../utils/receiving';
+import { usePageMemory } from '../../utils/pageMemory';
 import { Package, AlertCircle, RefreshCw } from 'lucide-react';
 import ScanWorkflowButton from '../common/ScanWorkflowButton';
 import GlobalScanButton from '../common/GlobalScanButton';
@@ -151,7 +152,9 @@ const getProductName = (item) =>
   'Product line';
 
 const Receiving = () => {
-  const [pendingArrivals, setPendingArrivals] = useState([]);
+  const pageMemory = usePageMemory('admin-receiving');
+  const remembered = pageMemory.remembered;
+  const [pendingArrivals, setPendingArrivals] = useState(remembered?.rows || []);
   const [selectedShipment, setSelectedShipment] = useState(null);
   const [receivedQuantities, setReceivedQuantities] = useState({});
   const [isLoading, setIsLoading] = useState(false);
@@ -159,7 +162,7 @@ const Receiving = () => {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [queueMeta, setQueueMeta] = useState({
+  const [queueMeta, setQueueMeta] = useState(remembered?.meta || {
     total: 0,
     page: 1,
     limit: RECEIVING_PAGE_SIZE,
@@ -168,7 +171,7 @@ const Receiving = () => {
 
   const loadPendingArrivals = async ({ page = currentPage } = {}) => {
     try {
-      setIsLoading(true);
+      setIsLoading(pageMemory.shouldShowLoader());
       setError('');
       const query = new URLSearchParams({
         page: String(page),
@@ -192,12 +195,14 @@ const Receiving = () => {
       const source = payload?.data && typeof payload.data === 'object' ? payload.data : payload || {};
       const total = Number(source.total || shipmentsById.size || 0);
       const limit = Number(source.limit || RECEIVING_PAGE_SIZE) || RECEIVING_PAGE_SIZE;
-      setQueueMeta({
+      const nextMeta = {
         total,
         page: Number(source.page || page || 1) || 1,
         limit,
         totalPages: Number(source.totalPages || source.total_pages || Math.ceil(total / limit)) || 1,
-      });
+      };
+      setQueueMeta(nextMeta);
+      if (page === 1) pageMemory.remember({ rows: [...shipmentsById.values()], meta: nextMeta });
     } catch (requestError) {
       setError(requestError.message);
       setPendingArrivals([]);
