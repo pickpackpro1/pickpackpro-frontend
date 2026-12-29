@@ -546,10 +546,7 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
       case "admin":
         return [
           "/api/dashboard/admin?arrivalsFilter=today",
-          "/api/shipments/summary?page=1",
-          "/api/invoices",
           "/api/clients",
-          "/api/products",
           "/api/users",
           "/api/settings",
           "/api/pricing",
@@ -558,32 +555,27 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
       case "client":
         return [
           "/api/dashboard/client",
-          "/api/shipments/summary?page=1",
           "/api/invoices",
           "/api/products",
         ];
       case "staff":
         return [
           "/api/dashboard/staff",
-          "/api/shipments/summary?page=1",
-          "/api/time/entries",
         ];
       default:
         return [];
     }
   };
 
+  let prefetchTimer = 0;
   window.__PICKPACKPRO_PREFETCH_ROLE_API__ = (role = getSessionRole()) => {
-    const endpoints = getRolePrefetchEndpoints(role);
-    if (!endpoints.length) return;
-    const run = () => prefetchApiEndpoints(endpoints);
-
-    if (typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(run, { timeout: 1200 });
-      return;
-    }
-
-    window.setTimeout(run, 500);
+    // Let the page the user opened load first; this only warms up the pages they may open next.
+    window.clearTimeout(prefetchTimer);
+    prefetchTimer = window.setTimeout(() => {
+      const run = () => prefetchApiEndpoints(getRolePrefetchEndpoints(role));
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 2000 });
+      else run();
+    }, 4000);
   };
 
   window.__PICKPACKPRO_PREFETCH_ROLE_API__();

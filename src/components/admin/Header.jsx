@@ -4,6 +4,8 @@ import { Bell, Menu, Plus, Search, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   fetchNotifications,
+  getUnlistedUnreadCount,
+  startNotificationPolling,
   markAllNotificationsRead,
   markNotificationRead,
   resolveNotificationNavigation,
@@ -184,19 +186,16 @@ const Header = ({ onMenuClick }) => {
       }
     };
 
-    loadNotifications();
-    const intervalId = window.setInterval(() => {
-      loadNotifications();
-    }, 120000);
+    const stopPolling = startNotificationPolling(loadNotifications, 120000);
 
     return () => {
       isMounted = false;
-      window.clearInterval(intervalId);
+      stopPolling();
     };
   }, []);
 
   const unreadCount = useMemo(
-    () => notificationItems.filter((item) => item.unread).length,
+    () => notificationItems.filter((item) => item.unread).length + getUnlistedUnreadCount(),
     [notificationItems]
   );
   const visibleNotificationItems = useMemo(

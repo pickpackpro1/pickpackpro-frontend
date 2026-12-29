@@ -4,6 +4,34 @@ import { getSession } from "./auth";
 const API_BASE_URL = '';
 
 let notificationsEndpointUnavailable = false;
+// The header lists the newest unread notifications; older unread ones are only counted.
+const MAX_LISTED_NOTIFICATIONS = 100;
+let unlistedUnreadCount = 0;
+
+export const getUnlistedUnreadCount = () => unlistedUnreadCount;
+
+// Polls while the tab is visible and catches up as soon as the user comes back to it.
+export const startNotificationPolling = (load, intervalMs) => {
+  let lastLoadedAt = Date.now();
+  const loadIfVisible = () => {
+    if (document.hidden) return;
+    lastLoadedAt = Date.now();
+    load();
+  };
+  const handleVisibilityChange = () => {
+    if (!document.hidden && Date.now() - lastLoadedAt >= intervalMs) loadIfVisible();
+  };
+
+  load();
+  const intervalId = window.setInterval(loadIfVisible, intervalMs);
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+
+  return () => {
+    window.clearInterval(intervalId);
+    document.removeEventListener("visibilitychange", handleVisibilityChange);
+  };
+};
+
 const READ_NOTIFICATION_CACHE_PREFIX = "pickpackpro-read-notifications";
 
 const getNotificationAudioContext = () => {
@@ -483,7 +511,7 @@ export const fetchNotifications = async () => {
     return [];
   }
 
-  const response = await fetch(`${API_BASE_URL}/api/notifications`, {
+  const response = await fetch(`${API_BASE_URL}/api/notifications?unreadOnly=true&limit=${MAX_LISTED_NOTIFICATIONS}`, {
     method: "GET",
     headers: buildNotificationHeaders(),
     cache: "no-store",
@@ -495,7 +523,10 @@ export const fetchNotifications = async () => {
   }
 
   const payload = await parseJsonResponse(response);
-  return normalizeNotificationList(payload);
+  const items = normalizeNotificationList(payload);
+  const unreadTotal = Number(payload?.data?.unreadCount ?? items.length) || 0;
+  unlistedUnreadCount = Math.max(0, unreadTotal - items.length);
+  return items;
 };
 
 export const markNotificationRead = async (notificationId) => {
@@ -515,6 +546,7 @@ export const markNotificationRead = async (notificationId) => {
 
 export const markAllNotificationsRead = async (notificationIds = []) => {
   addCachedReadNotificationIds(notificationIds);
+  unlistedUnreadCount = 0;
 
   const response = await fetch(`${API_BASE_URL}/api/notifications/read-all`, {
     method: "POST",

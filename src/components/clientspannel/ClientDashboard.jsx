@@ -183,7 +183,7 @@ const ClientDashboard = () => {
       try {
         setIsLoading(true);
         setError('');
-        const query = new URLSearchParams();
+        const query = new URLSearchParams({ view: 'light' });
 
         const [dashboardResult, shipmentsResult, invoicesResult] = await Promise.allSettled([
           fetch(`${API_BASE_URL}/api/dashboard/client`, {

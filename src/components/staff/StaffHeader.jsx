@@ -4,6 +4,8 @@ import { Bell, Clock, Menu, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   fetchNotifications,
+  getUnlistedUnreadCount,
+  startNotificationPolling,
   markAllNotificationsRead,
   markNotificationRead,
   resolveNotificationNavigation,
@@ -209,14 +211,11 @@ const StaffHeader = ({ onMenuClick }) => {
       }
     };
 
-    loadNotifications();
-    const intervalId = window.setInterval(() => {
-      loadNotifications();
-    }, 30000);
+    const stopPolling = startNotificationPolling(loadNotifications, 30000);
 
     return () => {
       isMounted = false;
-      window.clearInterval(intervalId);
+      stopPolling();
     };
   }, []);
 
@@ -228,7 +227,7 @@ const StaffHeader = ({ onMenuClick }) => {
       hour12: false,
     });
 
-  const unreadCount = notificationItems.filter((item) => item.unread).length;
+  const unreadCount = notificationItems.filter((item) => item.unread).length + getUnlistedUnreadCount();
   const visibleNotificationItems = notificationItems.filter((item) => item.unread);
   const activeDurationLabel = activeEntry ? formatDurationMinutes(getDurationMinutes(activeEntry, currentTime)) : "";
   const attendanceLabel = !hasLoadedAttendance

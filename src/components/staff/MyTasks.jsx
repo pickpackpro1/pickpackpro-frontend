@@ -648,7 +648,7 @@ const MyTasks = () => {
       setIsLoading(true);
       setError("");
       const [shipmentsResponse, dashboardResponse, statusResponse, entriesResponse] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/shipments?page=1&limit=3`, { method: "GET", headers: buildHeaders() }),
+        fetch(`${API_BASE_URL}/api/shipments?page=1&limit=3&view=light`, { method: "GET", headers: buildHeaders() }),
         fetch(`${API_BASE_URL}/api/dashboard/staff`, { method: "GET", headers: buildHeaders() }),
         fetch(`${API_BASE_URL}/api/time/status`, { method: "GET", headers: buildHeaders() }),
         fetch(`${API_BASE_URL}/api/time/entries?limit=25`, { method: "GET", headers: buildHeaders() }),
