@@ -1,3 +1,4 @@
+import { parseApiJson } from '../../utils/compactJson';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import LayoutClient from './clientlayout/LayoutClient';
 import LoadingState from '../common/LoadingState';
@@ -261,7 +262,7 @@ const parseResponse = async (response) => {
   const text = await response.text();
   let payload = null;
   if (text) {
-    try { payload = JSON.parse(text); } catch { payload = text; }
+    try { payload = parseApiJson(text); } catch { payload = text; }
   }
   if (!response.ok) {
     const rawMessage =
@@ -6182,7 +6183,7 @@ const ClientShipments = ({ awaitingFbaOnly = false }) => {
           let errorPayload = null;
           try {
             const errorText = await responseForDebug.text();
-            errorPayload = errorText ? JSON.parse(errorText) : null;
+            errorPayload = errorText ? parseApiJson(errorText) : null;
           } catch {
             errorPayload = null;
           }

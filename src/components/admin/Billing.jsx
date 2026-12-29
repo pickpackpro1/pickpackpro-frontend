@@ -1,3 +1,4 @@
+import { parseApiJson } from '../../utils/compactJson';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import Layout from './adminlayout/Layout';
@@ -45,7 +46,7 @@ const parseResponse = async (response) => {
   let payload = null;
   if (text) {
     try {
-      payload = JSON.parse(text);
+      payload = parseApiJson(text);
     } catch {
       payload = text;
     }
@@ -1671,7 +1672,7 @@ const Billing = () => {
 
       const contentType = String(response.headers.get('content-type') || '').toLowerCase();
       if (contentType.includes('application/json')) {
-        const payload = await response.json();
+        const payload = parseApiJson(await response.text());
         throw new Error(payload?.message || payload?.error || 'Invoice PDF endpoint returned JSON instead of a PDF.');
       }
       if (contentType.includes('text/html')) {

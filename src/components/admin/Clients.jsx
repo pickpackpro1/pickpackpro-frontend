@@ -1,3 +1,4 @@
+import { parseApiJson } from '../../utils/compactJson';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Layout from './adminlayout/Layout';
@@ -60,7 +61,7 @@ const parseResponse = async (response) => {
 
   if (text) {
     try {
-      payload = JSON.parse(text);
+      payload = parseApiJson(text);
     } catch {
       payload = text;
     }

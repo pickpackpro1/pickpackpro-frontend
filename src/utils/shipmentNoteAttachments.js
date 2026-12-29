@@ -1,3 +1,4 @@
+import { parseApiJson } from './compactJson';
 export const SHIPMENT_NOTE_ATTACHMENT_LABEL = 'Invoice / Dispatch Note';
 export const SHIPMENT_NOTE_ATTACHMENT_PURPOSE = 'shipment_note_attachment';
 
@@ -98,5 +99,5 @@ export const uploadShipmentNoteAttachment = async ({
     body: formData,
   });
 
-  return typeof parseResponse === 'function' ? parseResponse(response) : response.json();
+  return typeof parseResponse === 'function' ? parseResponse(response) : response.text().then(parseApiJson);
 };

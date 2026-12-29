@@ -1,3 +1,4 @@
+import { parseApiJson } from './compactJson';
 import { getSession } from "./auth";
 
 const API_BASE_URL = '';
@@ -15,7 +16,7 @@ const parseJsonResponse = async (response) => {
 
   if (text) {
     try {
-      payload = JSON.parse(text);
+      payload = parseApiJson(text);
     } catch {
       payload = text;
     }

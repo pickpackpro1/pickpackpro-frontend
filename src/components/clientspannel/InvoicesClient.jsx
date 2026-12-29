@@ -1,3 +1,4 @@
+import { parseApiJson } from '../../utils/compactJson';
 import React, { useEffect, useMemo, useState } from 'react';
 import LayoutClient from './clientlayout/LayoutClient';
 import LoadingState from '../common/LoadingState';
@@ -33,7 +34,7 @@ const parseResponse = async (response) => {
   let payload = null;
   if (text) {
     try {
-      payload = JSON.parse(text);
+      payload = parseApiJson(text);
     } catch {
       payload = text;
     }
@@ -505,7 +506,7 @@ const fetchInvoicePdfFile = async (invoice) => {
 
         if (text) {
           try {
-            payload = JSON.parse(text);
+            payload = parseApiJson(text);
           } catch {
             payload = text;
           }
@@ -523,7 +524,7 @@ const fetchInvoicePdfFile = async (invoice) => {
       const contentType = response.headers.get('content-type') || '';
 
       if (contentType.toLowerCase().includes('application/json')) {
-        const payload = await response.json();
+        const payload = parseApiJson(await response.text());
         throw new Error(payload?.message || payload?.error || 'Invoice PDF endpoint returned JSON instead of a PDF.');
       }
       if (contentType.toLowerCase().includes('text/html')) {

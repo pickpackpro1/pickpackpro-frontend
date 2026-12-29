@@ -1,3 +1,4 @@
+import { parseApiJson } from '../../utils/compactJson';
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -100,7 +101,7 @@ const parseResponse = async (response) => {
 
   if (text) {
     try {
-      payload = JSON.parse(text);
+      payload = parseApiJson(text);
     } catch {
       payload = text;
     }

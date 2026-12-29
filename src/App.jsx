@@ -1,3 +1,4 @@
+import { parseApiJson } from './utils/compactJson';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { lazy, Suspense, useEffect, useState } from "react";
 import FullPageLoader from "./components/common/FullPageLoader";
@@ -167,7 +168,7 @@ const readAuthPayload = async (response) => {
   if (!text) return null;
 
   try {
-    return JSON.parse(text);
+    return parseApiJson(text);
   } catch {
     return { message: text };
   }

@@ -1,3 +1,4 @@
+import { parseApiJson } from '../../utils/compactJson';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Layout from './adminlayout/Layout';
@@ -63,7 +64,7 @@ const buildHeaders = (includeJson = false) => {
 const parseResponse = async (response) => {
   const text = await response.text();
   let payload = null;
-  if (text) { try { payload = JSON.parse(text); } catch { payload = text; } }
+  if (text) { try { payload = parseApiJson(text); } catch { payload = text; } }
   if (!response.ok) {
     const error = new Error(formatToastMessage(
       payload?.message ?? payload?.error ?? payload?.details ?? (typeof payload === 'string' ? payload : ''),

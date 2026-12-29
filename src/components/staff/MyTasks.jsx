@@ -1,3 +1,4 @@
+import { parseApiJson } from '../../utils/compactJson';
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, Package, RefreshCw, Send, ChevronRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -27,7 +28,7 @@ const parseResponse = async (response) => {
 
   if (text) {
     try {
-      payload = JSON.parse(text);
+      payload = parseApiJson(text);
     } catch {
       payload = text;
     }

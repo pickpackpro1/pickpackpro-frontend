@@ -1,3 +1,4 @@
+import { parseApiJson } from '../../utils/compactJson';
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Download, Filter, Package, RefreshCw, Search, Send, Tag, Truck } from "lucide-react";
 import LayoutStaff from "./stafflayout/LayoutStaff";
@@ -29,7 +30,7 @@ const parseResponse = async (response) => {
 
   if (text) {
     try {
-      payload = JSON.parse(text);
+      payload = parseApiJson(text);
     } catch {
       payload = text;
     }

@@ -1,3 +1,4 @@
+import { parseApiJson } from '../utils/compactJson';
 import { useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { Eye, EyeOff } from "lucide-react";
@@ -34,7 +35,7 @@ const readResponsePayload = async (response) => {
   }
 
   try {
-    return JSON.parse(text);
+    return parseApiJson(text);
   } catch {
     return { message: text };
   }

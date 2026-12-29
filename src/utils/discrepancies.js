@@ -1,3 +1,4 @@
+import { parseApiJson } from './compactJson';
 import { getSession } from './auth';
 import { formatToastMessage } from './toast';
 
@@ -19,7 +20,7 @@ const parseResponse = async (response) => {
 
   if (text) {
     try {
-      payload = JSON.parse(text);
+      payload = parseApiJson(text);
     } catch {
       payload = text;
     }

@@ -387,6 +387,12 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
     
     // FIX: Added check for file requests to skip all caching logic
     const isFileRequest = requestUrl.includes("/api/files");
+    if (isApiGetRequest && !isFileRequest) {
+      // Ask for the de-duplicated format; parseApiJson expands it.
+      const headers = getRequestHeaders(fetchInput, init);
+      headers.set("X-Compact", "1");
+      init = { ...init, headers };
+    }
     const shouldTrackGetRequest = !isFileRequest && isApiGetRequest && !shouldSkipApiGetCache(requestUrl, init);
     
     const now = Date.now();
@@ -541,8 +547,6 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
         return [
           "/api/dashboard/admin?arrivalsFilter=today",
           "/api/shipments/summary?page=1",
-          "/api/shipments?status=submitted",
-          "/api/shipments?status=pending_arrival",
           "/api/invoices",
           "/api/clients",
           "/api/products",
@@ -562,8 +566,6 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
         return [
           "/api/dashboard/staff",
           "/api/shipments/summary?page=1",
-          "/api/shipments?status=submitted",
-          "/api/shipments?status=pending_arrival",
           "/api/time/entries",
         ];
       default:

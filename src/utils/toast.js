@@ -1,3 +1,4 @@
+import { parseApiJson } from './compactJson';
 export const TOAST_EVENT_NAME = 'pickpackpro-toast';
 export const API_MUTATION_EVENT_NAME = 'pickpackpro-api-mutated';
 
@@ -126,7 +127,7 @@ const parseResponseMessage = async (response) => {
     }
 
     try {
-      const payload = JSON.parse(text);
+      const payload = parseApiJson(text);
       return formatToastMessage(payload?.message ?? payload?.error ?? payload?.details, '');
     } catch {
       return trimmedText.length > 240 ? '' : trimmedText;

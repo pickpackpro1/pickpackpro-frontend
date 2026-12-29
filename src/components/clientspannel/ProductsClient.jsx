@@ -1,3 +1,4 @@
+import { parseApiJson } from '../../utils/compactJson';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import LayoutClient from './clientlayout/LayoutClient';
 import LoadingState from '../common/LoadingState';
@@ -77,7 +78,7 @@ const parseResponse = async (response) => {
 
   if (text) {
     try {
-      payload = JSON.parse(text);
+      payload = parseApiJson(text);
     } catch {
       payload = text;
     }

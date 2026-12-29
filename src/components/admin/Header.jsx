@@ -1,3 +1,4 @@
+import { parseApiJson } from '../../utils/compactJson';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, Menu, Plus, Search, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -68,7 +69,7 @@ const parseResponse = async (response) => {
 
   if (text) {
     try {
-      payload = JSON.parse(text);
+      payload = parseApiJson(text);
     } catch {
       payload = text;
     }

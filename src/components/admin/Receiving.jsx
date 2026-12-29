@@ -1,3 +1,4 @@
+import { parseApiJson } from '../../utils/compactJson';
 import { useEffect, useState } from 'react';
 import Layout from './adminlayout/Layout';
 import LoadingState from '../common/LoadingState';
@@ -36,7 +37,7 @@ const buildHeaders = (includeJson = false) => {
 const parseResponse = async (response) => {
   const text = await response.text();
   let payload = null;
-  if (text) { try { payload = JSON.parse(text); } catch { payload = text; } }
+  if (text) { try { payload = parseApiJson(text); } catch { payload = text; } }
   if (!response.ok) {
     const message =
       payload?.message ||
