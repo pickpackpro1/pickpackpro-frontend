@@ -1,3 +1,5 @@
+import { getSession } from './auth';
+import { getOpening, runOpeningSteps } from './opening';
 import { onPagesForgotten, PAGE_MEMORY_MAX_AGE_MS, recallPage, rememberPage } from './pageMemory';
 import { getFirstRequests, getPagesForRole } from './pageRequests';
 
@@ -34,12 +36,13 @@ export const takePreloadedAnswer = (requestUrl) => {
   return new Response(answer, { status: 200, headers: { 'content-type': 'application/json' } });
 };
 
-export const createPagePreloader = ({ fetchAnswer, isPageLoading }) => {
+export const createPagePreloader = ({ fetchAnswer, isPageLoading, loadPageCode }) => {
   // These pages keep their own last list, so they need nothing from here.
   const openedPages = new Set();
   let timer = 0;
   let isWorking = false;
   let version = 0;
+  let startedFor = '';
 
   const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
@@ -52,21 +55,44 @@ export const createPagePreloader = ({ fetchAnswer, isPageLoading }) => {
     return !openedPages.has(path) && getFirstRequests(role, path).some((url) => !recallPage(ANSWER_PREFIX + url));
   };
 
+  const getPagesToPreload = () => getPagesForRole(role).filter((path) => !PAGES_NEVER_PRELOADED.includes(path));
+
+  const loadPage = async (path, startVersion) => {
+    if (!isNeeded(path)) return;
+    await Promise.all(getFirstRequests(role, path).map(async (url) => {
+      const answer = await fetchAnswer(url);
+      if (answer && startVersion === version) rememberPage(ANSWER_PREFIX + url, answer);
+    }));
+  };
+
+  // While the opening motion plays nobody is working yet, so everything loads at the same time.
+  const preloadDuringOpening = async () => {
+    version += 1;
+    openedPages.clear();
+    window.clearTimeout(timer);
+    isWorking = true;
+    const startVersion = version;
+    const waitForOpenPage = async () => {
+      do await wait(CHECK_AGAIN_MS); while (isPageLoading());
+    };
+    await runOpeningSteps([
+      waitForOpenPage,
+      () => loadPageCode(role),
+      ...getPagesToPreload().map((path) => () => loadPage(path, startVersion)),
+    ]);
+    isWorking = false;
+  };
+
   const preload = async () => {
     const startVersion = version;
-    const pages = getPagesForRole(role).filter((path) => !PAGES_NEVER_PRELOADED.includes(path));
+    const pages = getPagesToPreload();
 
     const loadPages = async () => {
       while (pages.length) {
         await waitForQuietMoment();
         if (startVersion !== version) return;
         const path = pages.shift();
-        if (!path || !isNeeded(path)) continue;
-
-        await Promise.all(getFirstRequests(role, path).map(async (url) => {
-          const answer = await fetchAnswer(url);
-          if (answer && startVersion === version) rememberPage(ANSWER_PREFIX + url, answer);
-        }));
+        if (path) await loadPage(path, startVersion);
       }
     };
 
@@ -100,9 +126,12 @@ export const createPagePreloader = ({ fetchAnswer, isPageLoading }) => {
   return {
     start: (nextRole) => {
       openedPages.add(window.location.pathname);
-      if (nextRole === role) return;
+      const nextUser = nextRole ? `${nextRole}:${String(getSession()?.email || '').toLowerCase()}` : '';
+      if (nextUser === startedFor) return;
+      startedFor = nextUser;
       role = nextRole;
-      startOver(START_DELAY_MS);
+      if (role && getOpening().isOpen) preloadDuringOpening();
+      else startOver(START_DELAY_MS);
     },
   };
 };

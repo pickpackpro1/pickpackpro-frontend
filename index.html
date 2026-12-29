@@ -13,6 +13,17 @@
     <meta name="apple-mobile-web-app-title" content="PickPackPro" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>PickPackPro</title>
+    <!-- The logo is on the first screen, so it goes ahead of the page's data. -->
+    <link rel="preload" as="image" href="/images/ppp-orange-logo-wide%20(1).webp" fetchpriority="high" />
+    <!-- Paints the opening motion's background at once, before the app's code has downloaded (see src/utils/opening.js). -->
+    <style>html { background: #ffffff; } html.opening { background: #132347; }</style>
+    <script>
+      try {
+        if (localStorage.getItem('pickpackpro-auth') && !sessionStorage.getItem('pickpackpro-opened')) {
+          document.documentElement.classList.add('opening');
+        }
+      } catch { /* Storage is blocked: open without the motion. */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>

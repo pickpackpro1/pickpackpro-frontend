@@ -1,3 +1,4 @@
+import { showOpening } from '../utils/opening';
 import { parseApiJson } from '../utils/compactJson';
 import { useState } from "react";
 import { createClient } from "@supabase/supabase-js";
@@ -217,6 +218,7 @@ const Login = () => {
       }
 
       saveSession(session);
+      showOpening();
       navigate(getDashboardPath(session.role), { replace: true });
     } catch (requestError) {
       const canRetryWithSupabase =
@@ -238,6 +240,7 @@ const Login = () => {
           }
 
           saveSession(session);
+          showOpening();
           navigate(getDashboardPath(session.role), { replace: true });
           return;
         } catch (fallbackError) {

@@ -3,6 +3,8 @@ import "./index.css";
 import App from "./App.jsx";
 import { getAccessTokenForProtectedRequest, getFreshSessionOnce, handleProtectedAuthFailure } from "./utils/apiAuth.js";
 import { getSession, isTokenExpired } from "./utils/auth.js";
+import { showOpening } from "./utils/opening.js";
+import { loadPageCode } from "./utils/pageCode.js";
 import { createPagePreloader, takePreloadedAnswer } from "./utils/pagePreload.js";
 import { getFirstRequests } from "./utils/pageRequests.js";
 import { installPageWarmup } from "./utils/pageWarmup.js";
@@ -624,6 +626,7 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
 
   const pagePreloader = createPagePreloader({
     isPageLoading: () => pageRequestsRunning > 0,
+    loadPageCode,
     fetchAnswer: async (endpoint) => {
       const headers = getAuthHeaders();
       if (!headers.Authorization || isTokenExpired(getSession()?.token)) return "";
@@ -640,7 +643,8 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
   let prefetchTimer = 0;
   window.__PICKPACKPRO_PREFETCH_ROLE_API__ = (role = getSessionRole()) => {
     // Let the page the user opened load first; this only warms up the pages they may open next.
-    pagePreloader.start(String(role || "").toLowerCase());
+    // With an expired login this runs again once App has renewed it.
+    if (!isTokenExpired(getSession()?.token)) pagePreloader.start(String(role || "").toLowerCase());
     window.clearTimeout(prefetchTimer);
     prefetchTimer = window.setTimeout(() => {
       const run = () => prefetchApiEndpoints(getRolePrefetchEndpoints(role));
@@ -648,6 +652,8 @@ if (typeof window !== "undefined" && !window.__PICKPACKPRO_API_GET_CACHE__) {
       else run();
     }, 4000);
   };
+
+  showOpening();
 
   // Ask for the opening page's data now, while its code is still downloading. An expired login is renewed first by App.
   if (!isTokenExpired(getSession()?.token)) {

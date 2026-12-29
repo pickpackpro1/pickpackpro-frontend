@@ -1,3 +1,5 @@
+import OpeningMotion from "./components/common/OpeningMotion";
+import { loadPageCode } from "./utils/pageCode";
 import { parseApiJson } from './utils/compactJson';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -70,33 +72,6 @@ const ClientShipments = lazyWithChunkReload(() => import("./components/clientspa
 const InvoicesClient = lazyWithChunkReload(() => import("./components/clientspannel/InvoicesClient"));
 const ProductsClient = lazyWithChunkReload(() => import("./components/clientspannel/ProductsClient"));
 const Account = lazyWithChunkReload(() => import("./components/clientspannel/Account"));
-
-const ROLE_CHUNK_PREFETCHERS = {
-  admin: [
-    () => import("./components/admin/Dashboard"),
-    () => import("./components/admin/Shipments"),
-    () => import("./components/admin/ShipmentDetail"),
-    () => import("./components/admin/AwaitingFbaLabels"),
-    () => import("./components/admin/Billing"),
-    () => import("./components/admin/Products"),
-    () => import("./components/admin/Dispatch"),
-    () => import("./components/admin/Receiving"),
-  ],
-  client: [
-    () => import("./components/clientspannel/ClientDashboard"),
-    () => import("./components/clientspannel/ClientShipments"),
-    () => import("./components/clientspannel/InvoicesClient"),
-    () => import("./components/clientspannel/ProductsClient"),
-    () => import("./components/clientspannel/Account"),
-  ],
-  staff: [
-    () => import("./components/staff/MyTasks"),
-    () => import("./components/staff/ShipmentsStaff"),
-    () => import("./components/staff/DispatchStaff"),
-    () => import("./components/staff/ReceivingStaff"),
-    () => import("./components/admin/ShipmentDetail"),
-  ],
-};
 
 const API_BASE_URL = '';
 
@@ -420,14 +395,9 @@ function AuthRequiredRedirect() {
 function App() {
   useEffect(() => {
     const role = String(getSession()?.role || "").toLowerCase();
-    const prefetchers = ROLE_CHUNK_PREFETCHERS[role] || [];
-    if (!prefetchers.length) return undefined;
+    if (!role) return undefined;
 
-    const prefetchChunks = () => {
-      prefetchers.forEach((prefetch) => {
-        prefetch().catch(() => {});
-      });
-    };
+    const prefetchChunks = () => loadPageCode(role);
 
     if (typeof window.requestIdleCallback === "function") {
       const idleId = window.requestIdleCallback(prefetchChunks, { timeout: 3000 });
@@ -441,6 +411,7 @@ function App() {
   return (
     <BrowserRouter>
       <AuthRequiredRedirect />
+      <OpeningMotion />
       <ToastHost />
       <Suspense fallback={<FullPageLoader show delay={800} label="Loading page..." />}>
         <Routes>

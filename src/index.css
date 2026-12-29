@@ -110,3 +110,158 @@
     }
   }
 }
+
+/* Opening motion (components/common/OpeningMotion.jsx) */
+.opening-motion {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #132347;
+  transition: opacity 350ms ease;
+}
+
+.opening-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: opening-in 400ms ease-out both;
+  transition: transform 350ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.opening-box {
+  width: min(220px, 56vw);
+  overflow: visible;
+}
+
+.opening-shadow {
+  fill: #0b1630;
+}
+
+.opening-parcel {
+  animation: opening-drop 420ms cubic-bezier(0.5, 0, 0.8, 0.6) both;
+}
+
+.opening-flap {
+  transform-box: fill-box;
+  transition: transform 260ms cubic-bezier(0.5, 0, 0.2, 1);
+}
+
+.opening-flap-left {
+  transform-origin: left center;
+  transform: scaleX(-0.5) skewY(18deg);
+}
+
+.opening-flap-right {
+  transform-origin: right center;
+  transform: scaleX(-0.5) skewY(-18deg);
+}
+
+.opening-tape {
+  transform-box: fill-box;
+  transform-origin: center top;
+  transform: scaleY(0);
+  transition: transform 170ms ease-out 230ms;
+}
+
+.opening-label {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0);
+  transition: transform 220ms cubic-bezier(0.3, 1.5, 0.6, 1) 330ms;
+}
+
+.opening-tick {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  transition: stroke-dashoffset 180ms ease-out 450ms;
+}
+
+.is-sealing .opening-flap,
+.is-leaving .opening-flap,
+.is-sealing .opening-tape,
+.is-leaving .opening-tape,
+.is-sealing .opening-label,
+.is-leaving .opening-label {
+  transform: none;
+}
+
+.is-sealing .opening-tick,
+.is-leaving .opening-tick {
+  stroke-dashoffset: 0;
+}
+
+.opening-logo {
+  height: 48px;
+  width: auto;
+  margin-top: 32px;
+}
+
+.opening-track {
+  width: 160px;
+  height: 4px;
+  margin-top: 24px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.14);
+  overflow: hidden;
+}
+
+.opening-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: #ff6900;
+  transform-origin: left;
+  transition: transform 260ms ease-out;
+}
+
+.opening-motion.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.is-leaving .opening-stage {
+  transform: scale(1.08);
+}
+
+@keyframes opening-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes opening-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-120px) rotate(-10deg);
+  }
+
+  25% {
+    opacity: 1;
+  }
+
+  to {
+    transform: translateY(34px) rotate(0deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opening-stage,
+  .opening-parcel {
+    animation: none;
+  }
+
+  .opening-parcel {
+    transform: translateY(34px);
+  }
+
+  .opening-flap,
+  .opening-tape,
+  .opening-label,
+  .opening-tick,
+  .is-leaving .opening-stage {
+    transition: none;
+  }
+}
